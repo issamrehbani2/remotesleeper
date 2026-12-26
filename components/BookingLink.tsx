@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { MINIMUM_HOURS, dateKey, dayLabel, hoursLabel, timeLabel } from "../lib/sleepPlanner";
 import { SLOT_MS, cleanName, isEmail, isLinkId, isLinkKey } from "../lib/bookingLink";
 
-const STORAGE_KEY = "rs-host";
+// Each Google account has its own link, even in the same browser.
+const storageKey = (account: string) => `rs-host:${account}`;
 // Even when nothing changes, say now and then that the times are current.
 const REPEAT_MS = 120_000;
 
@@ -16,9 +17,9 @@ function newKey() {
   return btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 }
 
-function readHost(): Host | null {
+function readHost(account: string): Host | null {
   try {
-    const host = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "null");
+    const host = JSON.parse(window.localStorage.getItem(storageKey(account)) ?? "null");
     if (typeof host?.name === "string" && typeof host.email === "string" && cleanName(host.name) && isEmail(host.email)) {
       return {
         name: host.name,
@@ -33,16 +34,16 @@ function readHost(): Host | null {
   return null;
 }
 
-function writeHost(host: Host) {
+function writeHost(account: string, host: Host) {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(host));
+    window.localStorage.setItem(storageKey(account), JSON.stringify(host));
   } catch {
     // The link works until this page is closed.
   }
 }
 
 /** True once a link is in use, so the calendar should be watched in the background too. */
-export const hasBookingLink = () => Boolean(readHost()?.id);
+export const hasBookingLink = (account: string) => Boolean(readHost(account)?.id);
 
 const linkStyle =
   "min-h-11 font-bold underline decoration-[#8A5560] decoration-2 underline-offset-4 hover:decoration-[#FFC44D] focus-visible:outline-3 focus-visible:outline-[#FFC44D]";
@@ -103,11 +104,11 @@ export function OpenTimes({ slots, zone, now, slept }: OpenTimesProps) {
   );
 }
 
-type BookingLinkProps = OpenTimesProps & { busy: boolean };
+type BookingLinkProps = OpenTimesProps & { account: string; busy: boolean };
 
-export default function BookingLink({ busy, ...times }: BookingLinkProps) {
+export default function BookingLink({ account, busy, ...times }: BookingLinkProps) {
   const { slots } = times;
-  const [host, setHost] = useState<Host | null>(readHost);
+  const [host, setHost] = useState<Host | null>(() => readHost(account));
   const [asking, setAsking] = useState(false);
   const [message, setMessage] = useState("");
   const [problem, setProblem] = useState(false);
@@ -145,7 +146,7 @@ export default function BookingLink({ busy, ...times }: BookingLinkProps) {
     }
     if (id !== from.id) {
       const next = { ...from, id };
-      writeHost(next);
+      writeHost(account, next);
       setHost(next);
     }
     const url = `${window.location.origin}/book#${id}`;
@@ -169,7 +170,7 @@ export default function BookingLink({ busy, ...times }: BookingLinkProps) {
     }
     // A new name or email keeps the same link.
     const next = { name, email, key: host?.key ?? newKey(), id: host?.id ?? null };
-    writeHost(next);
+    writeHost(account, next);
     setHost(next);
     setAsking(false);
     void copy(next);
