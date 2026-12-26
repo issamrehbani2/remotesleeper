@@ -4,7 +4,9 @@ import { CONFIG } from "./planner/config.js";
 import { applyFollowUp as applyJs, describeHistory as describeJs, followUps as followUpsJs } from "./planner/followups.js";
 import { blockId as blockIdJs, clockTimes as clockTimesJs, placementProblem as placementProblemJs, desiredBlocks as desiredJs, planWeek as planWeekJs, sleepLength as sleepLengthJs, summarize as summarizeJs } from "./planner/plan.js";
 import { makeSample as makeSampleJs, sampleSource as sampleSourceJs, SAMPLE_SETTINGS as SAMPLE } from "./planner/sample.js";
+import { RESEARCH } from "./planner/research.js";
 import { freeSlots as freeSlotsJs } from "./planner/slots.js";
+import { isActivity as isActivityJs } from "./planner/support.js";
 import * as time from "./planner/time.js";
 
 export type PlannerEvent = {
@@ -22,9 +24,13 @@ export type PlannerEvent = {
   link: string | null;
 };
 
+/** Added to a day because the user agreed to it. The sleep plan leaves these alone. */
+export type ActivityType = "walk" | "coffee" | "focus" | "break";
+
 export type Block = {
   id?: string;
-  type: "sleep" | "wind-down" | "nap";
+  type: "sleep" | "second-sleep" | "wind-down" | "nap" | ActivityType;
+  /** For an activity, simply the day it is on. */
   nightDate: string;
   title?: string;
   description?: string;
@@ -95,6 +101,8 @@ export type Source = {
   /** Events in another stretch of time, for showing other weeks. */
   range?(from: number, to: number): Promise<PlannerEvent[]>;
   sync(desired: Block[]): Promise<void>;
+  /** Puts activities in the calendar. Resolves to their ids. */
+  add(blocks: Block[]): Promise<string[]>;
   move(id: string, start: number, end: number): Promise<void>;
   saveEvent(change: EventChange): Promise<void>;
   deleteEvent(id: string, notify: boolean): Promise<void>;
@@ -106,6 +114,9 @@ export type Night = {
   key: string;
   start: number;
   end: number;
+  /** The rest of the sleep, when the night is in two parts. */
+  second?: Times;
+  /** Both parts together. */
   hours: number;
   full: boolean;
   short: boolean;
@@ -117,7 +128,7 @@ export type Night = {
 export type Move = { id: string; start: number; end: number; from: { start: number; end: number } };
 
 export type AdviceAction = {
-  do: "protect" | "move" | "nap" | "keep" | "copy" | "open" | "dismiss" | "accept" | "release" | "tonight";
+  do: "protect" | "move" | "split" | "makeup" | "nap" | "keep" | "copy" | "open" | "dismiss" | "accept" | "release" | "tonight";
   label: string;
   primary?: boolean;
   quiet?: boolean;
@@ -131,6 +142,18 @@ export type AdviceAction = {
   url?: string;
   key?: string;
   event?: string;
+  /** Set on the choices that fix a night: what it is, the sleep it gives, and the research behind it. */
+  kind?: "move" | "ask" | "split" | "refit" | "makeup" | "nap";
+  hours?: number;
+  evidence?: ResearchId[];
+  /** The night goes back to one stretch. */
+  whole?: boolean;
+  /** The two sleeps of a split night. */
+  parts?: Times[];
+  /** Nights to leave where the calendar has them now. */
+  hold?: { key: string; parts: Times[] }[];
+  /** Later nights that get longer to make up lost sleep, and by how many minutes. */
+  extra?: { key: string; start: number; end: number; gained: number }[];
   /** What this choice would do, when it differs from the decision's own preview. */
   preview?: Preview;
 };
@@ -142,9 +165,13 @@ export type Preview = {
   /** Where they would go. */
   moves: (Move & { title: string })[];
   /** The sleep that would follow. */
-  sleep: { key: string; start: number; end: number }[];
+  sleep: { key: string; start: number; end: number; second?: Times }[];
+  /** Events that would leave their time, for one that isn't known yet. */
+  away?: string[];
   /** A nap that would be added. */
   nap?: Times;
+  /** Activities that would be added. */
+  add?: Block[];
 };
 
 /** Something only the user can settle. The open one is drawn in the calendar. */
@@ -161,17 +188,20 @@ export type Decision = {
   preview?: Preview;
   /** What happens to your sleep, when that isn't what the preview suggests. */
   outcome?: Preview & { label: string };
+  /** Things that could be added to a day, for the user to choose from. */
+  support?: { day: string; options: { type: ActivityType; start: number; end: number; evidence: ResearchId }[]; version: string };
 };
 
 /** Tonight's sleep, and the steps that lead up to it. */
 export type Tonight = {
   start: number;
   end: number;
+  second?: Times;
   hours: number;
   /** These are the suggested times. Nothing is saved yet. */
   suggested: boolean;
   state: Night["state"];
-  steps: { id: "coffee" | "calls" | "list" | "sleep" | "wake"; at: number; label: string; note?: string }[];
+  steps: { id: "coffee" | "calls" | "list" | "sleep" | "up" | "sleep-again" | "wake"; at: number; label: string; note?: string }[];
 };
 
 export type Advice = {
@@ -240,6 +270,10 @@ export const freeSlots = freeSlotsJs as unknown as (input: {
   state: PlanState;
   now: number;
 }) => number[];
+
+export type ResearchId = keyof typeof RESEARCH;
+export { RESEARCH };
+export const isActivity = isActivityJs as (block: Pick<Block, "type">) => boolean;
 
 export const blockId = blockIdJs as (block: Pick<Block, "nightDate" | "type">) => string;
 export const clockTimes = clockTimesJs as unknown as (block: Block, start: number, end: number, zone: string) => Times;

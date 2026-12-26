@@ -15,10 +15,12 @@ import type {
 } from "@fullcalendar/core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  MINIMUM_HOURS,
   blockId,
   dateKey,
   dayLabel,
   hoursLabel,
+  isActivity,
   minuteOfDay,
   timeLabel,
   wallTime,
@@ -39,7 +41,7 @@ const LAYERS = [
   { key: "meeting", label: "Meetings", color: "#039be5" },
   { key: "pending", label: "Invites to answer", color: "#039be5" },
   { key: "sleep", label: "Sleep", color: "#3f51b5" },
-  { key: "extra", label: "To-do list and naps", color: "#616161" },
+  { key: "extra", label: "To-do list, naps and breaks", color: "#616161" },
 ] as const;
 
 type Layer = (typeof LAYERS)[number]["key"];
@@ -49,6 +51,7 @@ const COLORS = {
   pending: { backgroundColor: "#ffffff", borderColor: "#039be5", textColor: "#0277bd" },
   sleep: { backgroundColor: "#3f51b5", borderColor: "#3f51b5", textColor: "#ffffff" },
   nap: { backgroundColor: "#7986cb", borderColor: "#7986cb", textColor: "#ffffff" },
+  activity: { backgroundColor: "#0b8043", borderColor: "#0b8043", textColor: "#ffffff" },
   "wind-down": { backgroundColor: "#616161", borderColor: "#616161", textColor: "#ffffff" },
 };
 
@@ -58,7 +61,20 @@ const SHORT = { backgroundColor: "#b8432a", borderColor: "#b8432a", textColor: "
 // Events the sleep plan suggests changing.
 const FIX = { backgroundColor: "#c5221f", borderColor: "#c5221f", textColor: "#ffffff" };
 
-export const BLOCK_TITLES = { sleep: "Sleep", nap: "Nap", "wind-down": "To-do list" };
+export const BLOCK_TITLES: Record<Block["type"], string> = {
+  sleep: "Sleep",
+  "second-sleep": "Sleep, second part",
+  nap: "Nap",
+  "wind-down": "To-do list",
+  walk: "Walk outside",
+  coffee: "Coffee",
+  focus: "Focus time",
+  break: "Short break",
+};
+
+const isSleep = (block: Block) => block.type === "sleep" || block.type === "second-sleep";
+const colorOf = (block: Block) =>
+  isActivity(block) ? COLORS.activity : COLORS[isSleep(block) ? "sleep" : (block.type as "nap" | "wind-down")];
 
 // FullCalendar draws in this computer's time zone. Handing it the clock time in
 // the plan's zone, without an offset, shows that zone's times wherever you are.
@@ -176,9 +192,15 @@ function slideHours(preview: Preview | undefined, id: string, zone: string) {
   return { top: hours, bottom: hours };
 }
 
-/** Hours each end of a saved night would shift. A change of day has no path to show. */
+/** Where a saved sleep would go. Null when it would be gone, undefined when nothing is suggested for it. */
+function plannedFor(preview: Preview | undefined, block: Block): Times | null | undefined {
+  const night = isSleep(block) ? preview?.sleep.find((item) => item.key === block.nightDate) : undefined;
+  return night && (block.type === "sleep" ? night : (night.second ?? null));
+}
+
+/** Hours each end of a saved sleep would shift. A change of day has no path to show. */
 function sleepShift(preview: Preview | undefined, block: Block, zone: string) {
-  const night = block.type === "sleep" ? preview?.sleep.find((item) => item.key === block.nightDate) : undefined;
+  const night = plannedFor(preview, block);
   if (!night || (night.start === block.start && night.end === block.end)) return undefined;
   const sameDay = (a: number, b: number) => dateKey(a, zone) === dateKey(b, zone);
   if (!sameDay(night.start, block.start) || !sameDay(night.end, block.end)) return undefined;
@@ -187,8 +209,17 @@ function sleepShift(preview: Preview | undefined, block: Block, zone: string) {
 
 function sleepMotion(preview: Preview | undefined, block: Block, zone: string) {
   if (sleepShift(preview, block, zone)) return "gc-stretch";
-  const night = block.type === "sleep" && preview?.sleep.find((item) => item.key === block.nightDate);
-  return night && (night.start !== block.start || night.end !== block.end) ? "gc-vanish" : "";
+  const night = plannedFor(preview, block);
+  return night === null || (night && (night.start !== block.start || night.end !== block.end)) ? "gc-vanish" : "";
+}
+
+/** The hours of a suggested night, both parts together. */
+const nightHours = ({ start, end, second }: Preview["sleep"][number]) =>
+  (end - start + (second ? second.end - second.start : 0)) / HOUR;
+
+/** Whether the preview moves this event to another day, where it can't slide to. */
+function leaves(preview: Preview | undefined, id: string, zone: string) {
+  return preview?.moves.some((item) => item.id === id) && !slideHours(preview, id, zone);
 }
 
 type Motion = { top: number; bottom: number };
@@ -202,24 +233,27 @@ const setMotion = (motion: Motion | undefined) => (content: HTMLElement | null) 
 };
 
 /** What a sleep block says: how long, when, and whether there is something to do. */
-type SleepText = { title: string; times: string; ask?: string };
+type SleepText = { title: string; times: string; ask?: string; loading?: boolean };
 
 function eventContent({ event, timeText, view, isEnd }: EventContentArg) {
   const { movesTo, sleep, motion } = event.extendedProps as { movesTo?: string; sleep?: SleepText; motion?: Motion };
   if (sleep && view.type !== "dayGridMonth") {
     return (
       <div ref={setMotion(motion)} className="gc-event gc-sleep">
-        <span className="gc-event-title">{sleep.title}</span>
-        <span>{sleep.times}</span>
+        {/* First, so the text wraps around it in the top right corner. */}
         {/* Past midnight a night is drawn in two parts. The morning has the room. */}
         {sleep.ask && isEnd && (
-          <button type="button" className="gc-ask">
+          <button type="button" className="gc-ask" aria-busy={sleep.loading}>
+            {sleep.loading && <span aria-hidden="true" className="gc-spinner" />}
             {sleep.ask}
           </button>
         )}
+        <span className="gc-event-title">{sleep.title}</span> <span>{sleep.times}</span>
       </div>
     );
   }
+  // An outline of where something was, which has no text.
+  if (!event.title) return null;
   const short = !event.end || !event.start || event.end.getTime() - event.start.getTime() < 3_600_000;
   // Events under an hour get one line, "Title, 10am", as there's no room for two.
   const oneLine = short || view.type === "dayGridMonth";
@@ -297,17 +331,21 @@ type SleepCalendarProps = {
   nights: Night[];
   /** Nights with a suggestion waiting. */
   asking: string[];
+  /** Those where it is only about the day after. */
+  ideas: string[];
   /** A button for a night that has nothing saved yet, so no block to carry one. */
   offer?: { key: string; start: number; end: number; label: string };
   /** Events with a suggestion waiting, by id. */
   flagged: string[];
   /** The night a pop-up is open on. */
   openNight?: string;
+  /** That pop-up is still on its way, so the night's button shows a spinner. */
+  loading?: boolean;
   /** Changes the sleep plan suggests, drawn over the calendar. */
   preview?: Preview;
   /** Events the open suggestion is about, by id. */
   attention: string[];
-  /** Acts the preview out: once, and held there while an option is pointed at. On a touch screen it goes there and back. */
+  /** Acts the preview out: "hover" goes there and stays while an option is open. "touch" goes there and back, once. */
   play?: "hover" | "touch";
   /** An event was clicked. True when a suggestion opened for it, instead of the event itself. */
   onPick: (id: string) => boolean;
@@ -345,9 +383,11 @@ export default function SleepCalendar({
   blocks,
   nights,
   asking,
+  ideas,
   offer,
   flagged,
   openNight,
+  loading = false,
   preview,
   attention,
   play,
@@ -406,6 +446,14 @@ export default function SleepCalendar({
     return () => observer.disconnect();
   }, []);
 
+  // Letting go of an option slides everything back. After a save it is already where it
+  // should be, so there it must not.
+  const [was, setWas] = useState({ play, events, blocks, back: false });
+  if (was.play !== play || was.events !== events || was.blocks !== blocks) {
+    const same = was.events === events && was.blocks === blocks;
+    setWas({ play, events, blocks, back: was.play === "hover" && !play && same && !busy });
+  }
+
   const calendarEvents = useMemo<EventInput[]>(
     () => [
       ...events
@@ -420,21 +468,56 @@ export default function SleepCalendar({
             eventClass(event.id),
             attention.includes(event.id) ? "gc-fix" : flagged.includes(event.id) ? "gc-flag" : "",
             play && slideHours(preview, event.id, zone) ? "gc-slide" : "",
+            play && leaves(preview, event.id, zone) ? "gc-leave" : "",
+            play && preview?.away?.includes(event.id) ? "gc-away" : "",
           ],
           editable: event.canEdit,
           extendedProps: { event, movesTo: moveLabel(preview, event.id, zone), motion: play && slideHours(preview, event.id, zone) },
         })),
+      // A meeting that goes to another day shows up there.
+      ...(play !== "hover" ? [] : events)
+        .filter((event) => leaves(preview, event.id, zone) && !hidden[event.status === "pending" ? "pending" : "meeting"])
+        .map((event) => {
+          const move = preview!.moves.find((item) => item.id === event.id)!;
+          return {
+            id: `preview-move-${event.id}`,
+            title: event.title,
+            start: wallClock(move.start, zone),
+            end: wallClock(move.start + event.end - event.start, zone),
+            ...COLORS.meeting,
+            classNames: ["gc-appear"],
+            editable: false,
+          };
+        }),
+      // Where things were, for as long as they are drawn somewhere else.
+      ...(play !== "hover" || view === "dayGridMonth"
+        ? []
+        : [
+            ...events.filter((event) => !hidden[event.status === "pending" ? "pending" : "meeting"] && slideHours(preview, event.id, zone)),
+            ...blocks.filter((block) => (!hidden.sleep && sleepShift(preview, block, zone)) || (!hidden.extra && block.id && slideHours(preview, block.id, zone))),
+          ]
+      ).map((item) => ({
+        id: `was-${item.id ?? item.start}`,
+        start: wallClock(item.start, zone),
+        end: wallClock(item.end, zone),
+        display: "background",
+        classNames: ["gc-was"],
+      })),
       // In the background, so meetings keep their full width on top of it.
       ...(hidden.sleep || view === "dayGridMonth" ? [] : (preview?.sleep ?? []))
+        .flatMap((night) => [
+          { key: night.key, type: "sleep", start: night.start, end: night.end },
+          ...(night.second ? [{ key: night.key, type: "second-sleep", ...night.second }] : []),
+        ])
         // Saved sleep that acts out the change itself needs no second block.
         .filter((night) => {
-          const block = blocks.find((item) => item.type === "sleep" && item.nightDate === night.key);
+          const block = blocks.find((item) => item.type === night.type && item.nightDate === night.key);
           if (!block) return true;
           if (block.start === night.start && block.end === night.end) return false;
           return play ? !sleepShift(preview, block, zone) : !preview?.moves.length;
         })
         .map((night) => ({
-        id: `ghost-sleep-${night.key}`,
+        id: `ghost-${night.type}-${night.key}`,
         start: wallClock(night.start, zone),
         end: wallClock(night.end, zone),
         display: "background",
@@ -467,39 +550,61 @@ export default function SleepCalendar({
             editable: false,
           }]
         : []),
+      ...(hidden.extra ? [] : (preview?.add ?? [])).map((block) => ({
+        id: `preview-${block.type}`,
+        title: BLOCK_TITLES[block.type],
+        start: wallClock(block.start, zone),
+        end: wallClock(block.end, zone),
+        ...colorOf(block),
+        classNames: ["gc-add"],
+        editable: false,
+      })),
       ...blocks
-        .filter((block) => !hidden[block.type === "sleep" ? "sleep" : "extra"])
+        .filter((block) => !hidden[isSleep(block) ? "sleep" : "extra"])
         .map((block) => {
-          const night = block.type === "sleep" ? nights.find((item) => item.key === block.nightDate) : undefined;
-          const hours = `${hoursLabel((block.end - block.start) / HOUR)} hours`;
-          const poor = night?.state === "short" || night?.state === "clash";
+          const night = isSleep(block) ? nights.find((item) => item.key === block.nightDate) : undefined;
+          const part = hoursLabel((block.end - block.start) / HOUR);
+          // Half of a split night says so, or it would look like far too little sleep.
+          const hours = night?.second ? `${part} of ${hoursLabel(night.hours)} hours` : `${part} hours`;
+          // While it is acted out, it says what it would become.
+          const shift = play === "hover" ? sleepShift(preview, block, zone) : undefined;
+          const next = shift && preview!.sleep.find((item) => item.key === block.nightDate)!;
+          const times = shift ? plannedFor(preview, block)! : block;
+          const nextPart = hoursLabel((times.end - times.start) / HOUR);
+          const slides = isActivity(block) && block.id ? slideHours(preview, block.id, zone) : undefined;
+          const poor = next ? nightHours(next) < MINIMUM_HOURS : night?.state === "short" || night?.state === "clash";
           return {
             id: `${block.type}-${block.nightDate}`,
             title: BLOCK_TITLES[block.type],
             start: wallClock(block.start, zone),
             end: wallClock(block.end, zone),
-            ...(poor ? SHORT : COLORS[block.type]),
+            ...(poor ? SHORT : colorOf(block)),
             classNames: [
               play ? sleepMotion(preview, block, zone) : "",
-              block.type === "sleep" ? nightClass(block.nightDate) : "",
-              block.type === "sleep" && openNight === block.nightDate ? "gc-open" : "",
+              isActivity(block) && block.id ? eventClass(block.id) : "",
+              play && slides ? "gc-slide" : "",
+              isSleep(block) ? nightClass(block.nightDate) : "",
+              isSleep(block) && openNight === block.nightDate ? "gc-open" : "",
             ],
             editable: block.start > now,
             // The others are too short to grab by an edge.
-            durationEditable: block.start > now && block.type === "sleep",
+            durationEditable: block.start > now && (isSleep(block) || block.type === "focus"),
             extendedProps: {
               block,
-              motion: play && sleepShift(preview, block, zone),
-              sleep: block.type === "sleep" ? ({
-                title: night?.state === "short" ? `Only ${hours}` : `Sleep, ${hours}`,
-                times: `${timeLabel(block.start, zone)} – ${timeLabel(block.end, zone)}`,
-                ask: asking.includes(block.nightDate) && openNight !== block.nightDate ? (poor ? "Fix this" : "1 suggestion") : undefined,
+              motion: play && (slides ?? sleepShift(preview, block, zone)),
+              movesTo: slides && moveLabel(preview, block.id!, zone),
+              sleep: isSleep(block) ? ({
+                // The saved block may be longer than what a new meeting leaves of the night.
+                title: next ? `Sleep, ${nextPart}${next.second ? ` of ${hoursLabel(nightHours(next))}` : ""} hours` : night?.state === "short" ? `Only ${hoursLabel(night.hours)} hours` : `Sleep, ${hours}`,
+                times: `${timeLabel(times.start, zone)} – ${timeLabel(times.end, zone)}`,
+                ask: !next && block.type === "sleep" && asking.includes(block.nightDate) && (openNight !== block.nightDate || loading) ? (ideas.includes(block.nightDate) ? `Plan ${dayLabel(night?.second?.end ?? block.end, zone)}` : poor ? "Fix this" : "1 suggestion") : undefined,
+                loading: loading && openNight === block.nightDate,
               } satisfies SleepText) : undefined,
             },
           };
         }),
     ],
-    [events, blocks, nights, asking, offer, flagged, openNight, preview, attention, play, zone, hidden, view, now],
+    [events, blocks, nights, asking, ideas, offer, flagged, openNight, loading, preview, attention, play, zone, hidden, view, now],
   );
 
   // Day view is taller than the screen, so bring the suggested change into sight.
@@ -541,7 +646,7 @@ export default function SleepCalendar({
     const item = info.event.extendedProps as { event?: PlannerEvent; block?: Block; night?: string };
     // Around that button is empty calendar, where a click adds an event as usual.
     if (item.night && !onOffer.current) return;
-    const night = item.night ?? (item.block?.type === "sleep" ? item.block.nightDate : undefined);
+    const night = item.night ?? (item.block && isSleep(item.block) ? item.block.nightDate : undefined);
     if (night) onPickNight(night);
     else if (item.event) {
       if (!onPick(item.event.id)) setSelected(openEvent(item.event));
@@ -674,6 +779,7 @@ export default function SleepCalendar({
               onOffer.current = (event.target as Element).closest(".gc-offer .gc-ask") !== null;
             }}
             data-play={play}
+            data-back={was.back || undefined}
             className="sleep-calendar min-h-0 flex-1 overflow-hidden rounded-3xl bg-white pt-1 pr-2"
             style={{ "--zone": `"${offset}"` } as React.CSSProperties}
           >
@@ -687,6 +793,8 @@ export default function SleepCalendar({
               headerToolbar={false}
               height="100%"
               expandRows
+              // Side by side, so one never covers another's text.
+              slotEventOverlap={false}
               nowIndicator
               // Keeps a 5-minute block from pushing the sleep block beside it.
               eventMinHeight={12}

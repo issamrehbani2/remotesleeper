@@ -297,35 +297,79 @@ body {
   opacity: 1;
 }
 
+/* Ideas that aren't in the calendar yet. */
+.sleep-calendar .fc .gc-add {
+  opacity: 0.85;
+  outline: 2px dashed #0b8043;
+  outline-offset: 1px;
+}
+
 .sleep-calendar .gc-sleep {
-  gap: 2px;
+  container-type: inline-size;
+  display: block;
   padding: 4px 6px;
   font-size: 12.5px;
   line-height: 1.2;
   white-space: normal;
 }
 
+/* Plain running text, so it goes around the button, or under it in a narrow block. */
 .sleep-calendar .gc-sleep .gc-event-title {
+  display: inline;
   font-size: 13.5px;
   font-weight: 700;
 }
 
 /* The way in to a suggestion, on the sleep it is about. */
+.sleep-calendar .gc-sleep .gc-event-title + span {
+  display: block;
+  overflow: visible;
+}
+
 .sleep-calendar .gc-ask {
-  align-self: flex-start;
-  flex-shrink: 0;
-  margin-top: 4px;
-  padding: 6px 12px;
+  float: right;
+  max-width: calc(100% + 2px);
+  margin: 0 -2px 2px 4px;
+  padding: 2px 7px;
   border-radius: 999px;
   background: #ffc44d;
   color: #1d060b;
-  font-size: 13px;
+  font-size: 11px;
   font-weight: 700;
+  line-height: 1.35;
   cursor: pointer;
+}
+
+/* A block sharing its day with a meeting is narrow. */
+@container (max-width: 80px) {
+  .sleep-calendar .gc-ask {
+    padding: 2px 4px;
+    font-size: 9px;
+  }
 }
 
 .sleep-calendar .gc-ask:hover {
   background: #ffd98a;
+}
+
+.sleep-calendar .gc-ask[aria-busy="true"] {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.sleep-calendar .gc-spinner {
+  width: 10px;
+  height: 10px;
+  border: 2px solid rgb(29 6 11 / 25%);
+  border-top-color: #1d060b;
+  border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sleep-calendar .gc-spinner {
+    animation: spin 1s linear infinite;
+  }
 }
 
 /* The night a pop-up is about. */
@@ -348,8 +392,96 @@ body {
   background: #c5221f;
 }
 
-/* A preview of the change: an event slides to its new time, sleep changes
-   length, and new blocks fade in. Drawn only. Nothing is saved. */
+/* A preview of the change, drawn only. Nothing is saved.
+   While a suggestion is open, events slide to their new time, sleep changes length and new
+   blocks unroll. They stay there, ringed in gold, with the rest of the week faded. */
+.sleep-calendar[data-play="hover"] .fc .fc-event:not(.gc-slide, .gc-stretch, .gc-vanish, .gc-leave, .gc-appear, .gc-add, .gc-was, .gc-fix, .gc-open) {
+  opacity: 0.35;
+}
+
+.sleep-calendar[data-play="hover"] .fc :is(.gc-slide, .gc-stretch, .gc-appear, .gc-add) {
+  outline: 3px solid #ffc44d;
+  outline-offset: 0;
+  opacity: 1;
+}
+
+.sleep-calendar[data-play="hover"] .fc :is(.gc-slide, .gc-stretch) {
+  box-shadow: 0 6px 18px rgb(29 6 11 / 35%);
+}
+
+.sleep-calendar[data-play="hover"] .fc .gc-slide {
+  top: calc(var(--hour) * var(--top));
+  bottom: calc(var(--hour) * var(--bottom) * -1);
+}
+
+.sleep-calendar[data-play="hover"] .fc .gc-slide.gc-fix {
+  background-color: #039be5;
+}
+
+/* Sleep past midnight is drawn in two parts, so each end moves on its own. */
+.sleep-calendar[data-play="hover"] .fc .gc-stretch.fc-event-start {
+  top: calc(var(--hour) * var(--top));
+}
+
+.sleep-calendar[data-play="hover"] .fc .gc-stretch.fc-event-end {
+  bottom: calc(var(--hour) * var(--bottom) * -1);
+}
+
+/* The old sleep makes way when the new one can't be reached by stretching. */
+.sleep-calendar[data-play="hover"] .fc .gc-vanish {
+  opacity: 0;
+}
+
+.sleep-calendar[data-play="hover"] .fc .gc-leave {
+  opacity: 0.35;
+}
+
+.sleep-calendar[data-play="hover"] .fc .gc-away {
+  opacity: 0.25;
+  transform: translateX(45%);
+}
+
+.sleep-calendar[data-play="hover"] .fc .gc-ghost-bg {
+  background: #3f51b5;
+}
+
+.sleep-calendar[data-play="hover"] .fc .gc-ghost-bg .gc-event {
+  color: #ffffff;
+}
+
+/* Where something was. */
+.sleep-calendar .fc .gc-was {
+  border: 2px dashed #8088c4;
+  border-radius: 8px;
+  background: transparent;
+  opacity: 1;
+}
+
+@keyframes gc-unroll {
+  from {
+    clip-path: inset(-4px -4px 100% -4px);
+  }
+  to {
+    clip-path: inset(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sleep-calendar:is([data-play="hover"], [data-back]) .fc .fc-event {
+    transition:
+      top 0.6s cubic-bezier(0.3, 0, 0.2, 1),
+      bottom 0.6s cubic-bezier(0.3, 0, 0.2, 1),
+      transform 0.6s cubic-bezier(0.3, 0, 0.2, 1),
+      background-color 0.6s,
+      opacity 0.3s;
+  }
+
+  .sleep-calendar[data-play="hover"] .fc :is(.gc-appear, .gc-add) {
+    animation: gc-unroll 0.6s cubic-bezier(0.3, 0, 0.2, 1) both;
+  }
+}
+
+/* A finger can't point, so on a touch screen a new suggestion plays once, there and back. */
 @keyframes gc-slide {
   0%,
   15%,
@@ -420,38 +552,30 @@ body {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* 0.6 of a turn stops where the change is in place, and stays there. A loop flickers. */
-  .sleep-calendar .fc .gc-slide {
-    animation: gc-slide 1.2s ease-in-out 0.6 forwards;
+  .sleep-calendar[data-play="touch"] .fc .gc-slide {
+    animation: gc-slide 2.4s ease-in-out;
   }
 
-  /* Sleep past midnight is drawn in two parts, so each end moves on its own. */
-  .sleep-calendar .fc .gc-stretch.fc-event-start {
-    animation: gc-stretch-top 1.2s ease-in-out 0.6 forwards;
+  .sleep-calendar[data-play="touch"] .fc .gc-stretch.fc-event-start {
+    animation: gc-stretch-top 2.4s ease-in-out;
   }
 
-  .sleep-calendar .fc .gc-stretch.fc-event-end {
-    animation: gc-stretch-bottom 1.2s ease-in-out 0.6 forwards;
+  .sleep-calendar[data-play="touch"] .fc .gc-stretch.fc-event-end {
+    animation: gc-stretch-bottom 2.4s ease-in-out;
   }
 
-  .sleep-calendar .fc .gc-stretch.fc-event-start.fc-event-end {
+  .sleep-calendar[data-play="touch"] .fc .gc-stretch.fc-event-start.fc-event-end {
     animation:
-      gc-stretch-top 1.2s ease-in-out 0.6 forwards,
-      gc-stretch-bottom 1.2s ease-in-out 0.6 forwards;
+      gc-stretch-top 2.4s ease-in-out,
+      gc-stretch-bottom 2.4s ease-in-out;
   }
 
-  /* The old sleep makes way when the new one can't be reached by stretching. */
-  .sleep-calendar .fc .gc-vanish {
-    animation: gc-vanish 1.2s ease-in-out 0.6 forwards;
+  .sleep-calendar[data-play="touch"] .fc .gc-vanish {
+    animation: gc-vanish 2.4s ease-in-out;
   }
 
-  .sleep-calendar .fc .gc-appear {
-    animation: gc-appear 1.2s ease-in-out 0.6 forwards;
-  }
-
-  .sleep-calendar[data-play="touch"] .fc .fc-event {
-    animation-duration: 2.4s;
-    animation-iteration-count: 1;
+  .sleep-calendar[data-play="touch"] .fc .gc-appear {
+    animation: gc-appear 2.4s ease-in-out forwards;
   }
 }
 
@@ -483,6 +607,12 @@ body {
 /* Only shown once there is a wait, so an instant save doesn't flash. */
 .saving {
   animation: saving-in 0.15s 0.15s both;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 @keyframes saving-in {

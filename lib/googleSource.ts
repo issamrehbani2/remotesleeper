@@ -2,10 +2,10 @@
 // private labels this app has always used, so older events are recognized.
 import { inParallel } from "./inParallel";
 import type { Block, CalendarData, PlannerEvent, Source } from "./sleepPlanner";
-import { dateKey, wallTime } from "./sleepPlanner";
+import { dateKey, isActivity, wallTime } from "./sleepPlanner";
 
 const API = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
-const MANAGED = ["sleep", "wind-down", "nap"];
+const MANAGED = ["sleep", "second-sleep", "wind-down", "nap", "walk", "coffee", "focus", "break"];
 const IGNORED_TYPES = ["workingLocation", "birthday", "outOfOffice"];
 const DAY = 86_400_000;
 const NIGHTS = 7;
@@ -198,6 +198,24 @@ export function googleSource(accessToken: string, zone: string, onSignedOut: () 
 
   const remove = (id: string) => request(`/${encodeURIComponent(id)}`, { method: "DELETE" });
 
+  // The private labels are how the app knows its own blocks again.
+  const blockBody = (block: Block) =>
+    JSON.stringify({
+      summary: block.title,
+      description: block.description,
+      start: { dateTime: new Date(block.start).toISOString(), timeZone: zone },
+      end: { dateTime: new Date(block.end).toISOString(), timeZone: zone },
+      visibility: "private",
+      transparency: "opaque",
+      reminders: {
+        useDefault: false,
+        overrides: ["sleep", "second-sleep"].includes(block.type) ? [] : [{ method: "popup", minutes: 0 }],
+      },
+      extendedProperties: {
+        private: { remoteSleeper: "true", suggestionType: block.type, nightDate: block.nightDate },
+      },
+    });
+
   return {
     sample: false,
 
@@ -230,7 +248,8 @@ export function googleSource(accessToken: string, zone: string, onSignedOut: () 
       const existing = new Map<string, Block>();
       const extra: Block[] = [];
       for (const block of items.map((item) => toBlock(item, zone)).filter(present)) {
-        if (block.start <= now) continue;
+        // Activities are the user's own, so a new sleep plan never touches them.
+        if (block.start <= now || isActivity(block)) continue;
         if (existing.has(id(block))) extra.push(block);
         else existing.set(id(block), block);
       }
@@ -240,21 +259,7 @@ export function googleSource(accessToken: string, zone: string, onSignedOut: () 
         const match = existing.get(id(block));
         existing.delete(id(block));
         if (match && match.start === block.start && match.end === block.end) continue;
-        const body = JSON.stringify({
-          summary: block.title,
-          description: block.description,
-          start: { dateTime: new Date(block.start).toISOString(), timeZone: zone },
-          end: { dateTime: new Date(block.end).toISOString(), timeZone: zone },
-          visibility: "private",
-          transparency: "opaque",
-          reminders: {
-            useDefault: false,
-            overrides: block.type === "sleep" ? [] : [{ method: "popup", minutes: 0 }],
-          },
-          extendedProperties: {
-            private: { remoteSleeper: "true", suggestionType: block.type, nightDate: block.nightDate },
-          },
-        });
+        const body = blockBody(block);
         tasks.push(() =>
           match?.id
             ? request(`/${encodeURIComponent(match.id)}`, { method: "PATCH", body })
@@ -265,6 +270,20 @@ export function googleSource(accessToken: string, zone: string, onSignedOut: () 
         if (block.id) tasks.push(() => remove(block.id!));
       }
       await saveAll(tasks);
+    },
+
+    async add(blocks) {
+      const ids: string[] = [];
+      try {
+        await saveAll(blocks.map((block) => async () => {
+          ids.push((await request<{ id: string }>("", { method: "POST", body: blockBody(block) })).id);
+        }));
+      } catch (error) {
+        // All or nothing, so trying again doesn't add the same thing twice.
+        await Promise.allSettled(ids.map(remove));
+        throw error;
+      }
+      return ids;
     },
 
     async move(eventId, start, end) {

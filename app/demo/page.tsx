@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import WeekScreen from "../../components/WeekScreen";
 import { SAMPLE_SETTINGS, createSampleSource, type Source } from "../../lib/sleepPlanner";
 
-// Maya's sample week. No sign-in, and nothing leaves the browser.
+// Maya's sample week. No sign-in. Only made-up times go to the AI.
 export default function Demo() {
   const [run, setRun] = useState<{ id: number; source: Source } | null>(null);
 

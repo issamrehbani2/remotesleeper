@@ -25,7 +25,7 @@ function firstSettings(): Settings {
   };
 }
 
-// Answers stay in this browser. Nothing is sent to a server of ours.
+// Answers stay in this browser. Suggestions send times, and nothing else, to /api/suggest.
 function readSaved(account: string): Saved {
   try {
     for (const key of OLD_KEYS) window.localStorage.removeItem(key);

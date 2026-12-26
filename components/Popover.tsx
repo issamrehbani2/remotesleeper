@@ -4,6 +4,16 @@ import { useEffect, useRef } from "react";
 
 const GAP = 14;
 const EDGE = 12;
+/** Kept free at the bottom for the message that says how a change went. */
+const MESSAGE = 68;
+/** How much taller a card gets when one of its rows opens, less what is open already. */
+function growth(card: HTMLElement) {
+  const list = card.querySelector<HTMLElement>("[data-grow]");
+  if (!list) return 0;
+  const open = [...list.querySelectorAll<HTMLElement>("[data-fold]")].reduce((sum, part) => sum + part.offsetHeight, 0);
+  return Math.max(0, Number(list.dataset.grow) - open);
+}
+
 /** Frames spent finding the subject, while the calendar changes day or size. */
 const SETTLE = 20;
 
@@ -37,7 +47,6 @@ export default function Popover({ label, anchor, below = false, takeFocus = fals
     let frame = 0;
     let last = "";
     let settle = 0;
-    let tall = 0;
     const place = () => {
       frame = requestAnimationFrame(place);
       const card = box.current;
@@ -63,10 +72,19 @@ export default function Popover({ label, anchor, below = false, takeFocus = fals
       // A preview can move the anchor. Following it would pull the button away from the
       // mouse, which ends the preview, and so on. The first moments are for finding it.
       settle += 1;
-      // Unless it grew, when it may need to move up to stay on screen.
-      if (settle > SETTLE && card.matches(":hover") && card.offsetHeight === tall) return;
-      tall = card.offsetHeight;
-      const target = find.current()?.getBoundingClientRect();
+      // It only makes way when it would run off the screen.
+      if (settle > SETTLE && card.matches(":hover")) {
+        const over = card.offsetTop + card.offsetHeight + growth(card) - (window.innerHeight - EDGE);
+        if (over > 0 && card.offsetTop > EDGE) {
+          card.style.top = `${Math.max(EDGE, card.offsetTop - over)}px`;
+          last = "";
+        }
+        return;
+      }
+      const subject = find.current();
+      const target = subject?.getBoundingClientRect();
+      // Beside the whole day, so that what changes in it stays in sight.
+      const day = (subject?.closest(".fc-timegrid-col") ?? subject)?.getBoundingClientRect();
       const { offsetWidth: width, offsetHeight: height } = card;
       const fit = (value: number, size: number, room: number) => Math.max(EDGE, Math.min(value, room - size - EDGE));
       let left = window.innerWidth - width - EDGE;
@@ -76,13 +94,14 @@ export default function Popover({ label, anchor, below = false, takeFocus = fals
         left = fit(target.left + target.width / 2 - width / 2, width, window.innerWidth);
         top = target.bottom + GAP;
         point = { left: target.left + target.width / 2 - left, top: 0 };
-      } else if (target) {
-        const right = target.right + GAP;
-        const onRight = right + width + EDGE <= window.innerWidth;
-        left = onRight ? right : Math.max(EDGE, target.left - GAP - width);
-        top = fit(target.top, height, window.innerHeight);
+      } else if (target && day) {
+        // On the left if it fits, as a change to a night often reaches the nights after it.
+        const onRight = day.left - GAP - width < EDGE && day.right + GAP + width + EDGE <= window.innerWidth;
+        left = onRight ? day.right + GAP : Math.max(EDGE, day.left - GAP - width);
+        // With room for a row to open, so that it doesn't have to move under the mouse.
+        top = fit(target.top, height + growth(card), window.innerHeight - MESSAGE);
         const middle = Math.min(target.top + 28, target.bottom - 4) - top;
-        if (onRight || target.left - GAP - width >= EDGE) {
+        if (onRight || day.left - GAP - width >= EDGE) {
           point = { left: onRight ? 0 : width, top: Math.max(24, Math.min(middle, height - 24)) };
         }
       }

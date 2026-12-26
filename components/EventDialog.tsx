@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { clockTimes, dateKey, dayLabel, hoursLabel, minuteOfDay, parseClock, timeLabel, wallTime, type Block, type EventChange } from "../lib/sleepPlanner";
+import { clockTimes, dateKey, dayLabel, hoursLabel, isActivity, minuteOfDay, parseClock, timeLabel, wallTime, type Block, type EventChange } from "../lib/sleepPlanner";
 
 export type OpenEvent = {
   /** Missing for an event that doesn't exist yet. */
@@ -61,6 +61,8 @@ const input =
 export default function EventDialog({ event, zone, busy, emailsGuests, onSave, onDelete, onReset, onClose }: EventDialogProps) {
   const [title, setTitle] = useState(event.title);
   const { block } = event;
+  /** What the calendar knows it by. An activity is the user's own, so it can go. Sleep follows the plan. */
+  const removable = !block ? event.id : isActivity(block) ? block.id : undefined;
   // A block belongs to a night, so it only needs clock times. Its night gives the date.
   const show = (ms: number) => (block ? toInput(ms, zone).split("T")[1] : toInput(ms, zone));
   const [start, setStart] = useState(() => show(event.start));
@@ -147,7 +149,7 @@ export default function EventDialog({ event, zone, busy, emailsGuests, onSave, o
               submit();
             }}
           >
-            <h2 className="text-[22px]">{isNew ? "New event" : block ? `${event.title}, ${dayLabel(wallTime(block.nightDate, block.type === "nap" ? 2160 : 720, zone), zone)}${block.type === "nap" ? "" : " night"}` : "Edit event"}</h2>
+            <h2 className="text-[22px]">{isNew ? "New event" : block ? `${event.title}, ${dayLabel(wallTime(block.nightDate, block.type === "nap" ? 2160 : 720, zone), zone)}${block.type === "nap" || isActivity(block) ? "" : " night"}` : "Edit event"}</h2>
             {!event.block && (
               <label className="flex flex-col gap-1 text-sm text-[#444746]">
                 Title
@@ -168,7 +170,7 @@ export default function EventDialog({ event, zone, busy, emailsGuests, onSave, o
               Ends
               <input type={type} required value={end} onChange={(field) => changeEnd(field.target.value)} className={input} />
             </label>
-            {block?.type === "sleep" && typedHours > 0 && typedHours * 3_600_000 <= LONGEST && (
+            {(block?.type === "sleep" || block?.type === "second-sleep") && typedHours > 0 && typedHours * 3_600_000 <= LONGEST && (
               <p className="text-base font-medium">{hoursLabel(typedHours)} hours of sleep</p>
             )}
             <p className="text-xs leading-5 text-[#5e6266]">
@@ -192,11 +194,11 @@ export default function EventDialog({ event, zone, busy, emailsGuests, onSave, o
                   Use suggested time
                 </button>
               )}
-              {!isNew && !event.block && (
+              {removable && (
                 <button
                   type="button"
                   disabled={busy}
-                  onClick={() => (confirming ? void finish(onDelete(event.id!, notify)) : setConfirming(true))}
+                  onClick={() => (confirming ? void finish(onDelete(removable, notify)) : setConfirming(true))}
                   className={`${pill} mr-auto text-[#b3261e] hover:bg-[#fceeee]`}
                 >
                   {!confirming ? "Delete" : notify ? "Delete and email guests?" : "Yes, delete it"}
