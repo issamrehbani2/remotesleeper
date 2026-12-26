@@ -221,7 +221,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:4px 20px}footer nav a{padding:10px 0;
  .picker{padding-top:10px}
 }
 @media (min-width:901px) and (max-height:819px){
- .hero{min-height:calc(100svh - 48px);padding-bottom:12px}
+ .hero{min-height:100svh;padding-bottom:12px}
  header{height:56px}
  h1{font-size:min(132px,9.2vw,12svh)}.hpre{font-size:19px;margin-bottom:4px}
  .l1{margin-top:18px}.hero .lead{font-size:18px}
@@ -292,29 +292,35 @@ footer nav{display:flex;flex-wrap:wrap;gap:4px 20px}footer nav a{padding:10px 0;
 .end h2{font-size:clamp(88px,15vw,230px);max-width:none}.end .hpre{font-size:clamp(19px,2.2vw,32px);margin-bottom:18px;letter-spacing:0}.end .hmain{margin-left:0}
 .end .tag{margin:34px 0 24px}.end .joins{justify-content:center;margin:0;gap:12px}.end .joins .csoon,.end .joins .said{width:100%}
 @media (min-width:901px){
- #top{--g:min(calc(100svh - 258px),50vw);--t:min(calc((100vw - 2*var(--pad) - var(--g) - 24px)/3.65),21svh);min-height:calc(100svh - 48px);padding-bottom:8px}
+ /* Shayne's drawing: huge title, one row of sentences, one row of buttons, globe on the right */
+ #top{--g:min(calc(100svh - 246px),39vw);--l:calc(100vw - 2*var(--pad) - var(--g));--t:min(calc(var(--l)/3.64),calc((100svh - 444px)/1.73));min-height:100svh;padding-bottom:8px}
  #top header{height:60px}
- #top .hgrid{display:grid;flex:1;grid-template-columns:minmax(0,1fr) minmax(220px,250px) var(--g);grid-template-areas:"h h g" "x a g";grid-template-rows:auto auto;align-content:center;align-items:start;column-gap:24px;row-gap:0;padding-bottom:6px}
- #top h1{grid-area:h;font-size:var(--t);line-height:.83;padding-bottom:calc(var(--t)*.17)}
- #top .hpre{font-size:clamp(21px,2vw,32px);margin-bottom:10px;letter-spacing:0}
- #top .htext{grid-area:x;display:block;padding-top:6px}
- #top .htext .lead{font-size:clamp(19px,1.5vw,24px);line-height:1.35;max-width:22em;margin:0;text-wrap:pretty}
- #top .htext .l2{margin-top:10px}
- #top .acts{grid-area:a}
- #top .tag{font-size:34px;margin:0 0 14px;text-align:center;white-space:nowrap}
- #top .joins{display:flex;flex-direction:column;align-items:stretch;gap:10px;margin:0;text-align:center}
- #top .joins .btn{width:100%;min-height:50px;padding:6px 12px}
+ #top .hgrid{display:grid;flex:1;grid-template-columns:var(--l) var(--g);grid-template-areas:"h g" "x g" "a g";grid-template-rows:auto auto auto;align-content:center;align-items:center;gap:0;padding-bottom:4px}
+ #top h1{grid-area:h;font-size:var(--t);line-height:.8;padding-bottom:calc(var(--t)*.2)}
+ #top .hmain{line-height:.8;white-space:nowrap;letter-spacing:-.025em}
+ #top .hpre{font-size:clamp(22px,2.1vw,33px);margin-bottom:calc(var(--t)*.07 + 4px);letter-spacing:0;line-height:1.15}
+ #top .htext{grid-area:x;display:block;line-height:1.35}
+ #top .htext .lead{display:inline;font-size:clamp(16px,1.18vw,22px);max-width:none;margin:0;text-wrap:pretty}
+ #top .acts{grid-area:a;display:flex;align-items:center;gap:14px;margin-top:14px;padding-right:8px}
+ 
+ 
+ 
+ 
+ 
  #top .hglobe{grid-area:g;align-self:center;margin:0}
  #top .hglobe canvas{width:var(--g);min-width:0;max-width:100%;height:auto;aspect-ratio:1}
  #top .picker{padding-top:8px}.picker h2{font-size:20px;margin-bottom:6px;line-height:1.2}.liveline{margin-top:6px}
 }
+@media (min-width:901px) and (max-width:1500px){
+ #top .acts{gap:8px}
+ 
+ 
+}
 @media (min-width:901px) and (max-height:760px){
- #top{--g:calc(100svh - 232px);padding-bottom:4px}
+ #top{--g:min(calc(100svh - 228px),39vw);--t:min(calc(var(--l)/3.64),calc((100svh - 400px)/1.73));padding-bottom:4px}
  #top header{height:52px}
- #top .hpre{margin-bottom:6px}
- #top .htext .lead{font-size:18px}
- #top .tag{font-size:28px;margin-bottom:8px}
- #top .joins{gap:6px}#top .joins .btn{min-height:44px;padding:4px 10px}
+ #top .acts{margin-top:8px}
+ 
  #top .picker{padding-top:4px}#top .liveline{position:absolute;right:0;top:4px;margin:0}
 }
 @media (max-width:900px){
@@ -323,25 +329,194 @@ footer nav{display:flex;flex-wrap:wrap;gap:4px 20px}footer nav a{padding:10px 0;
  #top .hpre{font-size:min(17.5px,4.4vw);margin-bottom:10px;letter-spacing:0;line-height:1.2}
  #top .l1{order:1;margin-top:14px;font-size:18px}
  #top .l2{order:2;margin-top:6px;padding:0;border:0;font-size:18px}
- #top .tag{order:3;margin-top:14px;font-size:30px}
- #top .joins{order:4;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.7fr);gap:8px;margin-top:8px}
- #top .joins .btn{min-height:48px;padding:4px 8px;border-radius:30px}
- #top .joins .quiet,#top .joins .csoon,#top .joins .said{grid-column:1/-1}#top .joins .quiet{min-height:44px}
+ 
+ 
+ 
+ 
  #top .hglobe{order:5;margin:10px -12px 0}
  #top .hglobe canvas{width:min(100%,520px);min-width:0;height:auto;aspect-ratio:1}
  #top .picker{order:6}
  .end h2{font-size:min(96px,25vw)}
 }
 .end .joins .csoon{text-align:center}
+/* every city button wholly visible */
+@media (min-width:901px){
+ #top .picker .chips{flex-wrap:nowrap;gap:clamp(5px,.55vw,8px);overflow:visible}
+ #top .picker .chips button{flex:1 1 auto;min-width:0;white-space:nowrap;min-height:44px;padding:4px clamp(4px,.6vw,13px);font-size:clamp(14px,1.1vw,17px)}
+ #top .picker .liveline{position:absolute;right:0;top:8px;margin:0}
+ #top{padding-bottom:10px}
+}
+@media (max-width:900px){
+ #top .picker .chips{flex-wrap:wrap;overflow:visible;margin:0;padding:4px 0;gap:8px}
+ #top .picker .chips button{flex:1 0 auto}
+}
+/* time line now opens the map section; more air in the hero */
+.chips button[hidden]{display:none}
+.tl{position:relative;margin:-112px calc(-1*var(--pad)) 64px}
+.m{scroll-margin-top:0}
+@media (min-width:901px){
+ #top .picker .chips{justify-content:flex-start;gap:12px}
+ #top .picker .chips button{flex:0 0 auto;padding:4px clamp(16px,1.6vw,28px);font-size:17px}
+ #top .hpre{margin-bottom:calc(var(--t)*.07 + 16px)}
+ #top .htext{padding-top:10px}
+ #top .acts{margin-top:28px}
+ #top .picker{padding-top:18px}
+ #top{padding-bottom:20px}
+ 
+}
+@media (min-width:901px) and (max-height:760px){
+ #top .hpre{margin-bottom:calc(var(--t)*.07 + 12px)}
+ #top .htext{padding-top:6px}
+ #top .acts{margin-top:18px}
+ #top .picker{padding-top:12px}
+ #top{padding-bottom:14px}
+}
+@media (max-width:900px){
+ .tl{margin:-44px -20px 36px}
+ #top .hpre{margin-bottom:16px}
+ #top .l1{margin-top:20px}
+ #top .l2{margin-top:10px}
+ 
+ 
+ #top .hglobe{margin-top:24px}
+ #top .picker{margin-top:16px}
+}
+/* one main button, two text links{border:0;background:none;width:auto;min-height:44px;padding:0 6px;text-decoration:underline;text-underline-offset:5px;color:#fff}
+
+
+@media (min-width:901px){
+ #top .acts{margin-top:44px;gap:22px}
+ 
+ 
+ #top .htext{padding-top:22px}
+ #top .hpre{margin-bottom:calc(var(--t)*.07 + 22px)}
+ #top .picker{padding-top:24px}
+}
+@media (min-width:901px) and (max-height:760px){
+ #top .acts{margin-top:28px;gap:16px}
+ #top .htext{padding-top:14px}
+ #top .hpre{margin-bottom:calc(var(--t)*.07 + 16px)}
+ #top .picker{padding-top:16px}
+}
+@media (max-width:900px){
+ #top .l1{margin-top:24px}
+ 
+ 
+ 
+ 
+ 
+}
+@media (min-width:901px){#top .hgrid{padding-bottom:18px}#top .hpre{margin-top:10px}}
+@media (max-width:900px){}
+/* picker under the globe, text spread down the left */
+@media (min-width:901px){
+ #top{--col:min(38vw,calc(100svh - 200px));--g:min(var(--col),calc(100svh - 214px));--t:min(calc((100vw - 2*var(--pad) - var(--col))/3.56),calc((100svh - 340px)/1.8));padding-bottom:12px}
+ #top .hgrid{grid-template-columns:minmax(0,1fr) var(--col);grid-template-areas:"h g" "x g" "a g";grid-template-rows:auto auto auto;align-content:space-evenly;align-items:center;padding:0}
+ #top .right{grid-area:g;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0}
+ #top .hglobe{align-self:center}
+ #top .hpre{margin:0 0 calc(var(--t)*.07 + 18px)}
+ #top .htext{padding:0}
+ #top .htext .lead{display:block;font-size:clamp(18px,1.45vw,26px);line-height:1.45;max-width:27em}
+ #top .acts{margin:0}
+ #top .picker{width:100%;max-width:520px;margin-top:8px;padding:0;border:0;text-align:center}
+ #top .picker h2{font-size:18px;margin:0 0 8px}
+ #top .picker .chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+ #top .picker .chips button{min-height:44px;padding:4px 8px;font-size:16px}
+ #top .picker .find{bottom:calc(100% + 6px);left:0;right:0;margin:auto;text-align:left}
+}
+@media (max-width:900px){#top .right{display:contents}}
+@media (min-width:901px) and (max-width:1365px){
+ #top{--col:min(36vw,calc(100svh - 200px))}
+ #top .acts{column-gap:12px}
+ 
+ 
+ 
+ #top .picker{max-width:384px}
+}
+#top .picker .chips .other{order:0}
+/* hero sign-up block: same as the closing screen */
+#top .tag{font-size:30px;margin:0 0 24px;white-space:nowrap}
+#top .joins{gap:12px;margin:0}
+#top .joins .said{position:fixed;left:50%;top:16px;translate:-50% 0;z-index:30;background:var(--gold);color:var(--deep);padding:10px 22px;border-radius:30px;white-space:nowrap}
+@media (min-width:901px){
+ #top .acts{display:flex;flex-direction:column;align-items:flex-start;margin:0}
+}
+@media (max-width:900px){
+ #top .tag{order:3;margin:22px 0 12px}
+ #top .joins{order:4}
+}
+@media (min-width:901px) and (max-height:820px){#top .tag{margin-bottom:14px}#top .acts{margin-top:12px}}
+/* new sections: switch off, for teams, questions */
+.facts article:nth-child(4){grid-column:5/-1}
+.routec{padding-bottom:0}.how .mer li{padding-bottom:64px}
+.off,.teamsec,.faq{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(40px,7vw,120px)}
+.off h2,.teamsec h2,.faq h2{font-size:var(--h2);line-height:.95;letter-spacing:-.02em;margin-bottom:24px}
+.off .lead,.teamsec .lead{max-width:26em}
+.off canvas{display:block;width:min(360px,100%);aspect-ratio:1;margin:40px auto 0}
+.steps{list-style:none;border-top:2px solid var(--rule)}
+.steps li{display:grid;grid-template-columns:170px minmax(0,1fr);gap:4px 24px;align-items:baseline;padding:28px 0;border-bottom:1px solid var(--rule)}
+.steps p,.qa p{color:var(--soft)}
+.proofl{margin-top:40px;font-size:22px;color:var(--gold);max-width:30em}
+.src{display:inline-block;min-height:44px;padding:10px 0;font-weight:700}
+.teamsec{align-items:center}.teamsec canvas{width:min(460px,100%);aspect-ratio:1;justify-self:center}
+.faqh canvas{display:block;width:min(240px,70%);aspect-ratio:1;margin-top:24px}
+.qa>div{padding:30px 0;border-top:1px solid var(--rule)}.qa>div:last-child{border-bottom:1px solid var(--rule)}.qa p{margin-top:8px}
+.proof{max-width:36em}
+@media (max-width:900px){
+ .off,.teamsec,.faq{grid-template-columns:minmax(0,1fr);gap:36px}
+ .steps li{grid-template-columns:minmax(0,1fr)}
+ .facts article:nth-child(4) canvas{width:110px}
+ .how .mer li{padding-bottom:36px}.routec{padding-bottom:0}
+}
+.how .mer{align-self:start}.how .mer li:last-child{padding-bottom:0}.how .mer:before{bottom:40px}
+/* what you see / what your client sees: one screen */
+#see h2{font-size:clamp(30px,2.7vw,44px);line-height:1;letter-spacing:-.015em;max-width:19em}
+#see .swrow{margin:0;gap:12px 24px}
+#see .swrow .lead{font-size:18px;margin:0}
+#see .view{border-top-width:2px;padding-top:14px;display:grid;align-content:start;column-gap:28px;grid-template-areas:"t t" "g l" "p l";grid-template-rows:auto auto 1fr}
+#see .view h3{grid-area:t;font-size:22px;margin-bottom:12px}
+#see .view canvas{grid-area:g;width:100%;margin:0;justify-self:center}
+#see .view .cap{grid-area:p;min-height:0;margin-top:12px;line-height:1.4}
+#see .view .slots{grid-area:l;margin:0}
+#see .count{margin:0}
+@media (min-width:901px){
+ #see{min-height:100svh;display:grid;align-content:center;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"h s" "h m" "v v" "c c";column-gap:48px;row-gap:12px;padding-block:28px}
+ #see h2{grid-area:h;align-self:center;margin:0}
+ #see .swrow{grid-area:s;justify-content:flex-end}#see .swrow .lead{max-width:18em}
+ #see .sample{grid-area:m;text-align:right;margin:0}
+ #see .views{grid-area:v;margin-top:clamp(8px,2.5vh,32px);gap:clamp(32px,5vw,90px);grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}
+ #see .count{grid-area:c}
+ #see .mine{grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr)}
+ #see .theirs{grid-template-columns:minmax(0,.8fr) minmax(0,1.1fr)}
+ #see .view canvas{max-width:240px}
+ #see .mine .slots li{padding:0;line-height:clamp(26px,3.3vh,31px);font-size:17px;grid-template-columns:9.2em minmax(0,1fr)}
+ #see .theirs .slots{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-content:start}
+ #see .theirs li{padding:6px 4px;font-size:17px}
+}
+@media (max-width:900px){
+ #see{padding-block:48px}
+ #see h2{font-size:30px}
+ #see .swrow{margin:18px 0 12px}
+ #see .views{margin-top:24px;gap:32px}
+ #see .view{grid-template-columns:110px minmax(0,1fr);column-gap:16px;grid-template-areas:"t t" "g p" "l l";grid-template-rows:auto}
+ #see .view canvas{width:110px;align-self:center}
+ #see .view .cap{margin:0;align-self:center}
+ #see .view .slots{margin-top:12px}
+ #see .mine .slots li{padding:3px 0}
+ #see .theirs .slots{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ #see .theirs li{padding:6px 2px}
+ #see .count{margin-top:18px}
+}
+@media (min-width:901px){
+ #see{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+ #see h2{max-width:none;text-wrap:balance}
+ #see .swrow{flex-wrap:nowrap;gap:16px}#see .swrow .seg{flex:none}#see .seg button{padding-inline:16px}
+ #see .sample{text-wrap:balance}
+}
 </style>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<div class="tl" id="tl">
- <div class="tlw" tabindex="0" role="region" aria-label="Time in cities around the world"><div class="tlt"><ul class="tls"></ul></div></div>
- <button type="button" id="pause" aria-pressed="false">Pause</button>
-</div>
-
 <main id="main">
 <section class="hero m" id="top">
  <header>
@@ -355,35 +530,38 @@ footer nav{display:flex;flex-wrap:wrap;gap:4px 20px}footer nav a{padding:10px 0;
   <h1><span class="hpre">So you are a remote worker, <b>NOW</b> you can be a</span> <span class="hmain">Remote <br>Sleeper.</span></h1>
   <div class="htext">
    <p class="lead l1">Plan your working day around your sleep. Clients in any time zone can book you.</p>
-   <p class="lead l2">They just see open times.</p>
   </div>
   <div class="acts">
    <p class="tag">Book. Rest.</p>
-   <div class="joins" role="group" aria-labelledby="soonl">
+   <div class="joins" role="group" aria-label="Sign up">
     <button type="button" class="btn line soon cta">Join</button>
     <button type="button" class="btn gold soon cta">Connect Google Calendar</button>
     <button type="button" class="btn line soon quiet">Connect Apple Calendar</button>
-    <p class="csoon" id="soonl">Coming soon</p>
     <p class="said" role="status"></p>
    </div>
   </div>
+  <div class="right">
   <figure class="hglobe">
    <canvas data-globe="hero" role="img" aria-label="A globe showing day and night now, with lines from your city to New York and London"></canvas>
-   <figcaption><span class="k you"><span data-city>Chiang Mai</span></span><span class="k ny">New York</span><span class="k ld">London</span></figcaption>
   </figure>
- </div>
  <div class="picker">
   <h2 id="where">Where in the world are you?</h2>
   <div class="chips" role="group" aria-labelledby="where"></div>
-  <p class="liveline"></p>
+
   <div class="find" hidden><div class="fh"><label for="place">Type your city or country</label><button type="button" class="x">Close</button></div><input id="place" type="text" autocomplete="off" spellcheck="false" placeholder="Phuket, Porto, India"><div class="res" aria-live="polite"></div><div class="none" hidden><p></p><label>Your time (select) <select><option value="">(select)</option></select></label></div></div>
+ </div>
+  </div>
  </div>
 </section>
 
 <section class="prob deep m" id="problem">
+<div class="tl" id="tl">
+ <div class="tlw" tabindex="0" role="region" aria-label="Time in cities around the world"><div class="tlt"><ul class="tls"></ul></div></div>
+ <button type="button" id="pause" aria-pressed="false">Pause</button>
+</div>
  <div class="phead"><h2>Their working day is your sleep time.</h2>
  <p class="lead">Your clients are all over the world. You need the work, so you say yes to the 2 AM call, and your sleep pays for it.</p>
- <p class="st">Night owls one week, early risers the next, depending on your clients. Remote Sleeper is being built for that, with a sleep block that can sit at any hour. It should be most useful when the time gap is big.</p></div>
+ <p class="st proof">It is not only how long you sleep. In a study of 60,977 adults, keeping regular sleep times was linked even more strongly to long-term health. Random calls make that hard.</p></div>
  <figure class="flat"><canvas data-map="day" role="img" aria-label="Flat map of the world showing where it is day and night now"></canvas></figure>
  <div class="bars">
   <div class="bar ny"><h3>New York</h3><p class="hrs"></p><div class="b24"></div><p class="note"></p></div>
@@ -394,9 +572,9 @@ footer nav{display:flex;flex-wrap:wrap;gap:4px 20px}footer nav a{padding:10px 0;
 </section>
 
 <section class="two m" id="see">
- <h2>Clients see only times that leave you a full sleep, whenever you sleep.</h2>
+ <h2>Clients see only times chosen to protect your sleep, whenever you sleep.</h2>
  <div class="swrow">
-  <p class="lead">Slept four and a half hours? Watch the late slots.</p>
+  <p class="lead">Slept four and a half hours? Watch the slots near your sleep.</p>
   <div class="seg" role="group" aria-label="Last night's sleep"><button type="button" data-short="0" aria-pressed="true">Full sleep</button><button type="button" data-short="1" aria-pressed="false">Short sleep</button></div>
  </div>
  <p class="sample">Coming soon. Sample data: a drawing of the idea, not a screenshot of the app.</p>
@@ -418,8 +596,8 @@ footer nav{display:flex;flex-wrap:wrap;gap:4px 20px}footer nav a{padding:10px 0;
 </section>
 
 <section class="moves deep m" id="sleep">
- <div class="mh"><h2>Your sleep moves with your bookings.</h2></div>
- <p class="mi">Remote workers have no fixed bedtime. The app tracks what is booked and plans sleep around it.<span class="st">Coming soon: this is how it is planned to work. Sample days, your local time.</span></p>
+ <div class="mh"><h2>Night owl or early riser. Keep it steady.</h2></div>
+ <p class="mi">Your sleep can sit at any hour. Remote Sleeper is being built to protect a regular window and flag when it has to move.<span class="st">Coming soon: this is how it is planned to work. Sample days, your local time.</span></p>
  <div class="dial">
   <div class="ringw"><canvas data-globe="pole" role="img" aria-label="The world seen from the North Pole"></canvas><svg viewBox="0 0 600 600" aria-hidden="true" id="ring"></svg></div>
   <div class="seg" role="group" aria-label="Sample day"><button type="button" data-day="fri" aria-pressed="true">Friday</button><button type="button" data-day="sat" aria-pressed="false">Saturday</button></div>
@@ -428,23 +606,33 @@ footer nav{display:flex;flex-wrap:wrap;gap:4px 20px}footer nav a{padding:10px 0;
  <p class="fix">Fixed working hours don't move after a bad night. These do.</p>
 </section>
 
+<section class="off m" id="switchoff">
+ <div class="offh"><p class="soontag">Coming soon</p><h2>Switch off after the call</h2>
+  <p class="lead">A 2 AM call does not end at 2 AM. Work thoughts keep going. Pick a 5, 15 or 30 minute routine.</p>
+  <canvas data-globe="off" role="img" aria-label="Your side of the world at night"></canvas></div>
+ <div>
+  <ol class="steps">
+   <li><h3>Shut down</h3><p>Close work apps and silence notifications.</p></li>
+   <li><h3>Brain dump</h3><p>Write what is unfinished and the first thing you will do when you wake.</p></li>
+   <li><h3>Slow down</h3><p>Breathe slowly, stretch, dim the lights.</p></li>
+   <li><h3>Sleep</h3><p>Cool, dark, quiet room.</p></li>
+  </ol>
+  <p class="proofl">In a small lab study, writing a to-do list before bed helped people fall asleep about 9 minutes faster than writing about finished tasks.</p>
+  <a class="src" href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5758411">Read the study</a>
+ </div>
+</section>
+
 <section class="how m" id="how">
  <div class="howh"><h2>How it works</h2>
   <p class="today"><b>In the app today:</b> Google sign-in, a read-only view of the next 7 days of your calendar. <b>Everything below is coming soon.</b></p></div>
  <div class="howg">
   <ol class="mer">
-   <li><h3>Clients see only times that leave you a full sleep, whenever you sleep.</h3><p>Shown in their time zone. They never see why.</p></li>
-   <li><h3>A short sleep closes the hard slots.</h3><p>You don't edit your hours or message anyone.</p></li>
-   <li><h3>No endless run of awkward-hour calls.</h3><p>Two in a row is the default limit. You can change it.</p></li>
-   <li><h3>Wind-down is kept free.</h3><p>A 60 minute buffer before you sleep.</p></li>
-   <li><h3>A plan for the calls that do land.</h3><p>Sleep window, meals, a 20 minute nap and a last coffee time. Estimates.</p></li>
-   <li><h3>It travels with you.</h3><p>Change time zone and open times are worked out again. Calls now in your sleep time are flagged. Nothing is moved without you.</p></li>
-   <li><h3>Sits on Google Calendar.</h3><p>A booked call goes straight in.</p></li>
-   <li><h3>Private.</h3><p>Your sleep data stays on your device. Clients only see open times.</p></li>
+   <li><h3>Before the call</h3><p>Wind-down kept free, meeting goals written down, last coffee time.</p></li>
+   <li><h3>After the call</h3><p>Brain dump and recovery routine, 3 question check.</p></li>
+   <li><h3>Over time</h3><p>Steady sleep window, travel changes, recovery trends.</p></li>
   </ol>
   <div class="routec"><figure class="route"><canvas data-map="route" role="img" aria-label="A route across a flat map"></canvas><figcaption><b data-city></b> to <b data-dest>Lisbon</b>: open times would be worked out again.</figcaption></figure></div>
  </div>
- <p class="teams">Coming later, for teams: a manager sees open and closed times only.</p>
 </section>
 
 <section class="wear m" id="wearable">
@@ -464,6 +652,12 @@ footer nav{display:flex;flex-wrap:wrap;gap:4px 20px}footer nav a{padding:10px 0;
  </div>
 </section>
 
+<section class="teamsec deep m" id="teams">
+ <div><p class="soontag">Coming later</p><h2>For teams</h2>
+  <p class="lead">Share the awkward hours fairly, so the same person does not always take the late call. Managers see open and closed times only.</p></div>
+ <canvas data-globe="teams" role="img" aria-label="The world, with lines from your city to New York and London"></canvas>
+</section>
+
 <section class="priv white m" id="privacy">
  <figure><canvas data-globe="night" role="img" aria-label="The world at night with one gold dot, your city. Lines leaving it carry only times."></canvas></figure>
  <div><h2>Private.</h2><p class="big">Your sleep data stays on your device. Clients only see open times.</p><p class="st">A design rule for the app, not yet built or checked. The times on the lines are samples.</p></div>
@@ -475,6 +669,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:4px 20px}footer nav a{padding:10px 0;
   <article><canvas data-slice="7" role="img" aria-label="A slice of the Earth seen from the pole, 7 hours wide"></canvas><p class="n">7 hours</p><p>Adults should sleep 7 or more hours a night (American Academy of Sleep Medicine).</p><a href="https://aasm.org/advocacy/position-statements/adult-sleep-duration-health-advisory/">American Academy of Sleep Medicine advisory</a></article>
   <article><canvas data-slice="two" role="img" aria-label="Two slices of the Earth lying on top of each other"></canvas><p class="n">60,977 adults</p><p>In a study of 60,977 adults, regular sleep timing predicted mortality more strongly than sleep length. A link, not proof of cause.</p><a href="https://pubmed.ncbi.nlm.nih.gov/37995126/">The study on PubMed</a></article>
   <article><canvas data-slice="8.8" role="img" aria-label="A slice of the Earth seen from the pole, 8.8 hours wide"></canvas><p class="n">8.8 hours</p><p>A review of 24 studies estimated a cup of coffee should be at least 8.8 hours before bed.</p><a href="https://pubmed.ncbi.nlm.nih.gov/36870101/">The review on PubMed</a></article>
+  <article><canvas data-slice="0.15" role="img" aria-label="A very thin slice of the Earth seen from the pole, 9 minutes wide"></canvas><p class="n">57 adults</p><p>To-do list before bed: in a small lab study of 57 young adults, it helped people fall asleep about 9 minutes faster than writing about finished tasks.</p><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5758411">The study on PubMed Central</a></article>
  </div>
  <div class="rhead">
   <div><h2>What we know, and how sure.</h2>
@@ -486,12 +681,18 @@ footer nav{display:flex;flex-wrap:wrap;gap:4px 20px}footer nav a{padding:10px 0;
   <li><p class="how-sure">Observational</p><p>Lockdown-era remote workers: more out-of-hours calls and emails went with more insomnia.</p><a href="https://link.springer.com/article/10.1007/s12144-024-06193-0">Read the study</a></li>
   <li><p class="how-sure">Research on nomads</p><p>Digital nomads: availability demands across time zones impair switching off and sleep.</p><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC13199276/">Read the study</a></li>
   <li><p class="how-sure">Small but real</p><p>Changing how work is organised has trial support: a team-level programme added 8 minutes of sleep a day.</p><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9019820/">Read the trial</a></li>
-  <li><p class="how-sure">Large, observational</p><p>7,959 people followed for 25 years: regularly sleeping 6 hours or less in midlife was linked to higher dementia risk than 7 hours. Cause is not proven.</p><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC8058039">Read the study</a></li>
-  <li><p class="how-sure">20 people, preliminary</p><p>One night without sleep: beta-amyloid up about 5% on brain scans. Unknown whether it clears after recovery sleep.</p><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC5924922">Read the study</a></li>
-  <li><p class="how-sure">Observational, self-reported</p><p>1.3 million people: short sleep was linked to a 12% higher risk of death, long sleep to a 30% higher one.</p><a href="https://pubmed.ncbi.nlm.nih.gov/20469800/">Read the review</a></li>
-  <li class="against"><p class="how-sure">Against: expert review</p><p>Sleep is not among the Lancet Commission's 14 modifiable dementia risk factors (2024).</p><a href="https://discovery.ucl.ac.uk/id/eprint/10196488/1/Livingston_Lancet%20Commission%20accepted%20version.pdf">Read the report</a></li>
   <li class="against"><p class="how-sure">Against: survey, not a trial</p><p>Most individual wellness offerings showed no wellbeing benefit in a large survey (published 2024, data from 2017-18).</p><a href="https://www.powershealth.org/about-us/newsroom/health-library/2024/01/15/no-benefit-seen-from-most-workplace-wellness-programs">Read the report</a></li>
  </ul>
+</section>
+
+<section class="faq deep m" id="faq">
+ <div class="faqh"><h2>Questions</h2><canvas data-globe="faq" role="img" aria-label="A small globe centred on your city"></canvas></div>
+ <div class="qa">
+  <div><h3>Do I need a wearable?</h3><p>No. You will enter your sleep.</p></div>
+  <div><h3>Do clients see my sleep?</h3><p>No. They will see open times.</p></div>
+  <div><h3>Which calendar?</h3><p>Google today, read-only. Apple is coming soon.</p></div>
+  <div><h3>Is this medical advice?</h3><p>No. General guidance and estimates.</p></div>
+ </div>
 </section>
 
 <section class="honest m" id="honest">
@@ -505,11 +706,10 @@ footer nav{display:flex;flex-wrap:wrap;gap:4px 20px}footer nav a{padding:10px 0;
  <p class="local"><span data-city></span> <b data-now></b></p>
  <h2 class="echo"><span class="hpre">So you are a remote worker, <b>NOW</b> you can be a</span> <span class="hmain">Remote <br>Sleeper.</span></h2>
  <p class="tag">Book. Rest.</p>
-   <div class="joins" role="group" aria-labelledby="soonl2">
+   <div class="joins" role="group" aria-label="Sign up">
     <button type="button" class="btn line soon cta">Join</button>
     <button type="button" class="btn gold soon cta">Connect Google Calendar</button>
     <button type="button" class="btn line soon quiet">Connect Apple Calendar</button>
-    <p class="csoon" id="soonl2">Coming soon</p>
     <p class="said" role="status"></p>
    </div>
 </section>
@@ -616,21 +816,25 @@ function drawGlobe(v,T){
  var gl=g.createRadialGradient(S/2,S/2,R*.96,S/2,S/2,Math.min(S/2,R*1.14));gl.addColorStop(0,o.halo||'rgba(255,170,150,.45)');gl.addColorStop(1,'rgba(255,170,150,0)');g.fillStyle=gl;g.beginPath();g.arc(S/2,S/2,Math.min(S/2,R*1.14),0,7);g.fill();
  var img=v.sphere.paint(lat0,lon0,o.mode);if(img)g.drawImage(img,S/2-R,S/2-R,2*R,2*R);
  function proj(la,lo,alt){var a=la*D,d=(lo-lon0)*D,b=lat0*D,x=Math.cos(a)*Math.sin(d)*alt,y=(Math.cos(b)*Math.sin(a)-Math.sin(b)*Math.cos(a)*Math.cos(d))*alt,z=(Math.sin(b)*Math.sin(a)+Math.cos(b)*Math.cos(a)*Math.cos(d))*alt;return [S/2+x*R,S/2-y*R,z>0||x*x+y*y>1,z]}
- var glow=still()?0:(Math.sin(T*1.3)+1)/2, k=Math.max(.6,S/600);
+ var ends={};var glow=still()?0:(Math.sin(T*1.3)+1)/2, k=Math.max(.6,S/600);
  (o.arcs?o.arcs():[]).forEach(function(arc){
   var a=vec(me[2],me[3]),b=vec(arc.la,arc.lo),om=Math.acos(Math.max(-1,Math.min(1,a[0]*b[0]+a[1]*b[1]+a[2]*b[2])));if(om<.02||om>3.1)return;
   var far=proj(arc.la,arc.lo,1)[3]<=0,lift=far?.035:.09,pts=[];for(var i=0;i<=80;i++){var t=i/80,m=Math.sin((1-t)*om)/Math.sin(om),l=Math.sin(t*om)/Math.sin(om),q=geo([a[0]*m+b[0]*l,a[1]*m+b[1]*l,a[2]*m+b[2]*l]);var pr=proj(q[0],q[1],1+Math.sin(Math.PI*t)*om*lift);pr[2]=pr[3]>0;if(far&&!pr[2]&&pts.length)break;pts.push(pr)}
-  var end=pts[pts.length-1];
+  var end=pts[pts.length-1];if(far)ends[arc.name]=end;
   g.strokeStyle=arc.col;g.lineCap='round';
   [[10*k,.1+.18*glow],[2.6*k,.95]].forEach(function(s){g.lineWidth=s[0];g.globalAlpha=s[1];g.beginPath();var on=false;pts.forEach(function(p){if(!p[2]){on=false;return}if(on)g.lineTo(p[0],p[1]);else g.moveTo(p[0],p[1]);on=true});g.stroke()});
   g.globalAlpha=1;
   if(v.send>=0&&v.send<1){var p=pts[Math.round(v.send*(pts.length-1))];if(p[2]){g.fillStyle='#fff';g.shadowColor=arc.col;g.shadowBlur=18;g.beginPath();g.arc(p[0],p[1],7*k+1,0,7);g.fill();g.shadowBlur=0}}
   if(far){g.fillStyle=arc.col;g.beginPath();g.arc(end[0],end[1],6.5*k+1,0,7);g.fill();g.strokeStyle=arc.col;g.lineWidth=2;g.beginPath();g.arc(end[0],end[1],12*k+2,0,7);g.stroke()}
-  if(o.farLabel&&arc.name==='New York'){var lt=far&&S<420?'New York (far side)':'New York',le=document.querySelector('.hglobe .k.ny');if(le.textContent!==lt)le.textContent=lt}
-  if(far&&o.farLabel&&S>=420){var tx=arc.name+', other side of the world';g.font="700 17px 'Source Sans 3'";var tw=g.measureText(tx).width+20,lx=Math.max(0,Math.min(S-tw,end[0]-tw/2)),ly=end[1]<S/2?end[1]+20:end[1]-48;ly=Math.max(0,Math.min(S-28,ly));g.fillStyle='#1D060B';g.beginPath();g.roundRect(lx,ly,tw,28,14);g.fill();g.fillStyle='#fff';g.textBaseline='middle';g.fillText(tx,lx+10,ly+15)}
-  if(arc.label){var e=end;if(e[2]){g.font="700 17px 'Source Sans 3'";var w=g.measureText(arc.label).width+18,x=Math.max(2,Math.min(S-w-2,e[0]-w/2)),y=Math.max(2,Math.min(S-30,e[1]-36));g.fillStyle='#340C14';g.beginPath();g.roundRect(x,y,w,28,14);g.fill();g.fillStyle='#fff';g.textBaseline='middle';g.fillText(arc.label,x+9,y+15)}}
+    if(arc.label){var e=end;if(e[2]){g.font="700 17px 'Source Sans 3'";var w=g.measureText(arc.label).width+18,x=Math.max(2,Math.min(S-w-2,e[0]-w/2)),y=Math.max(2,Math.min(S-30,e[1]-36));g.fillStyle='#340C14';g.beginPath();g.roundRect(x,y,w,28,14);g.fill();g.fillStyle='#fff';g.textBaseline='middle';g.fillText(arc.label,x+9,y+15)}}
  });
  (o.dots?o.dots():[]).forEach(function(d){var p=proj(d.la,d.lo,1);if(p[3]<.02)return;g.fillStyle=d.col;g.beginPath();g.arc(p[0],p[1],(d.big?9:6.5)*k+1,0,7);g.fill();g.lineWidth=2;g.strokeStyle='#1D060B';g.stroke();if(d.big){g.strokeStyle=d.col;g.globalAlpha=.5+.3*glow;g.beginPath();g.arc(p[0],p[1],(17+3*glow)*k+2,0,7);g.stroke();g.globalAlpha=1}});
+ if(o.farLabel)(o.arcs()).forEach(function(arc){
+  var p=proj(arc.la,arc.lo,1);if(arc.la===me[2]&&arc.lo===me[3])return;
+  if(p[3]<=0){if(!ends[arc.name])return;p=ends[arc.name]}
+  g.font="700 "+(S<420?15:17)+"px 'Source Sans 3'";var w=g.measureText(arc.name).width,x=p[0]-w-18;if(x<4)x=p[0]+18;x=Math.min(x,S-w-4);var y=Math.max(12,p[1]);
+  g.textBaseline='middle';g.lineJoin='round';g.lineWidth=4;g.strokeStyle='rgba(29,6,11,.9)';g.strokeText(arc.name,x,y);g.fillStyle='#fff';g.fillText(arc.name,x,y)
+ });
  if(o.after)o.after(g,S,R);
 }
 /* flat map: day and night where they are now */
@@ -674,7 +878,7 @@ function youDot(){return {la:me[2],lo:me[3],col:GOLD,big:true}}
 function clientArcs(){return [{la:NY[2],lo:NY[3],col:CORAL,name:'New York'},{la:LD[2],lo:LD[3],col:SKY,name:'London'}]}
 function clientDots(){return clientArcs().concat([youDot()])}
 var GLOBES={
- hero:{farLabel:true,sway:true,r:.9,arcs:clientArcs,dots:clientDots,aim:frameOn},
+ hero:{farLabel:true,sway:true,r:.94,arcs:clientArcs,dots:clientDots,aim:frameOn},
  mine:{r:.74,dots:function(){return [youDot()]},aim:onMe,after:function(g,S){
    var r=S/2*.91;g.lineWidth=9;g.strokeStyle='#6A3742';g.beginPath();g.arc(S/2,S/2,r,0,7);g.stroke();
    g.strokeStyle=GOLD;g.beginPath();g.arc(S/2,S/2,r,(23*15-90)*D,(31*15-90)*D);g.stroke();
@@ -684,6 +888,9 @@ var GLOBES={
  watch:{r:.86,dots:function(){return [youDot()]},aim:onMe,after:function(g,S){g.strokeStyle=GOLD;g.lineWidth=5;g.lineCap='round';g.beginPath();g.arc(S/2,S/2,S/2-4,-90*D,210*D);g.stroke()}},
  asst:{r:.82,arcs:clientArcs,dots:clientDots,aim:frameOn},
  night:{r:.8,mode:'night',halo:'rgba(52,12,20,.35)',aim:frameOn,dots:function(){return [youDot()]},arcs:function(){return [{la:LD[2],lo:LD[3],col:GOLD,label:'10:00 AM'},{la:35.68,lo:139.69,col:GOLD,label:'3:00 PM'}]}},
+ off:{r:.86,mode:'night',halo:'rgba(52,12,20,.35)',dots:function(){return [youDot()]},aim:onMe},
+ teams:{r:.82,arcs:clientArcs,dots:clientDots,aim:frameOn},
+ faq:{r:.86,dots:function(){return [youDot()]},aim:onMe},
  research:{r:.86,halo:'rgba(52,12,20,.3)',dots:clientDots,arcs:clientArcs,aim:frameOn},
  end:{r:.86,dots:function(){return [youDot()]},aim:onMe}
 };
@@ -696,14 +903,19 @@ function aim(v){var a=v.o.aim();v.tlat=a[0];v.tlon=a[1];if(still()||!v.ready||!v
 /* ---------- picker ---------- */
 var chips=$('.chips'),find=$('.find'),input=find.querySelector('input'),list=find.querySelector('.res'),none=find.querySelector('.none'),sel=find.querySelector('select'),other=document.createElement('button'),KEY='rs-city';
 function pick(c,save){
- me=c;var on=false;
+ me=c;var on=false,x=FIVE.indexOf(c[0])<0?c:home;
+ extra.hidden=FIVE.indexOf(x[0])>-1;if(!extra.hidden){extra.textContent=x[0];extra.dataset.z=x[1];extra.onclick=function(){close();pick(x,true)}}
  $$('button',chips).forEach(function(x){if(x===other)return;var y=x.textContent===c[0]&&x.dataset.z===c[1];x.setAttribute('aria-pressed',y);on=on||y});
  other.setAttribute('aria-pressed',!on);other.textContent=on?'Other city':'Other: '+c[0];
  if(save){try{localStorage.setItem(KEY,JSON.stringify(c))}catch(e){}}
  var p=$('button[aria-pressed=true]',chips);if(p&&chips.scrollWidth>chips.clientWidth)chips.scrollLeft=p===other?0:Math.max(0,p.offsetLeft-chips.clientWidth/2);
  document.dispatchEvent(new CustomEvent('city'));
 }
-CITIES.forEach(function(c){var b=document.createElement('button');b.type='button';b.textContent=c[0];b.dataset.z=c[1];b.onclick=function(){close();pick(c,true)};chips.appendChild(b)});
+/* five cities shown, the rest are found by typing; the visitor's own or chosen city is added */
+var FIVE=['Chiang Mai','Bali','Lisbon','Medellin','Sydney'],home=me,extra=document.createElement('button');
+function chip(b,c){b.type='button';b.textContent=c[0];b.dataset.z=c[1];b.onclick=function(){close();pick(c,true)};chips.appendChild(b)}
+FIVE.forEach(function(n){chip(document.createElement('button'),CITIES.filter(function(c){return c[0]===n})[0])});
+chip(extra,home);
 other.type='button';other.className='other';other.textContent='Other city';other.setAttribute('aria-expanded','false');chips.appendChild(other);
 function close(){find.hidden=true;other.setAttribute('aria-expanded','false')}
 other.onclick=function(){if(!find.hidden){close();return}find.hidden=false;other.setAttribute('aria-expanded','true');input.value='';results();input.focus({preventScroll:true});if(innerWidth<=900)find.scrollIntoView({block:'start'})};
@@ -744,8 +956,7 @@ function tick(){
  $$('.tls li').forEach(function(li){li.lastChild.textContent=time(li.dataset.z,d)});
  $$('[data-city]').forEach(function(e){e.textContent=me[0]});
  $$('[data-now]').forEach(function(e){e.textContent=time(me[1],d)});
- $('.hglobe .k.ld').hidden=me[0]==='London';$('.hglobe .k.ny').hidden=me[0]==='New York';
- liveline();
+
  $('[data-dest]').textContent=destination().n;
  [[NY,'.bar.ny'],[LD,'.bar.ld']].forEach(function(z){
   var c=z[0],box=$(z[1]),w=workday(c[1]),a=wall(c[1],9,w),b=wall(c[1],17,w),am=mins(me[1],a),len=Math.round((b-a)/6e4),e=am+len;
@@ -757,7 +968,6 @@ function tick(){
   box.querySelector('.note').textContent=c[0]===me[0]?'You are here, so their day is your day.':night?night+' of their 8 working hours land in that night.':'All 8 of their working hours fall outside that night.';
  });
 }
-function liveline(){var c=me[0]===NY[0]?LD:NY,w=workday(c[1]);$('.liveline').textContent=c[0]+"'s 9 to 5 is "+short9(time(me[1],wall(c[1],9,w)))+' to '+short9(time(me[1],wall(c[1],17,w)))+' for you.'}
 /* what you see, what they see */
 var short=false;
 function slots(){
@@ -796,7 +1006,7 @@ $$('[data-day]').forEach(function(b){b.onclick=function(){curDay=b.dataset.day;$
 /* honest note: today's day and night edge */
 function term(){var s=sun(now()),dec=Math.abs(s[0])<1?1:s[0],p='';for(var i=0;i<=144;i++){var lon=-180+i*2.5,lat=Math.atan(-Math.cos((lon-s[1])*D)/Math.tan(dec*D))/D;p+=(i?'L':'M')+i*10+' '+(60-lat/90*56).toFixed(1)}$('#term').setAttribute('d',p)}
 /* not live yet: say so */
-$$('.soon').forEach(function(b){b.onclick=function(){var s=$('.said',b.closest('.joins'));s.textContent='Not live yet. Nothing was opened or sent.';s.scrollIntoView({block:'nearest'})}});
+$$('.soon').forEach(function(b){b.onclick=function(){var s=$('.said',b.closest('.joins'));s.textContent='Not live yet. Nothing was opened or sent.';clearTimeout(s.t);s.t=setTimeout(function(){s.textContent=''},5000);s.scrollIntoView({block:'nearest'})}});
 
 /* ---------- send, once when a section comes into view ---------- */
 var T=0,last=0;
