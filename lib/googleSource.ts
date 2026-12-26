@@ -1,7 +1,7 @@
 // Reads and writes the user's primary Google Calendar. Blocks carry the same
 // private labels this app has always used, so older events are recognized.
 import type { Block, CalendarData, PlannerEvent, Source } from "./sleepPlanner";
-import { dateKey } from "./sleepPlanner";
+import { dateKey, wallTime } from "./sleepPlanner";
 
 const API = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
 const MANAGED = ["sleep", "wind-down", "nap"];
@@ -81,6 +81,20 @@ export function toEvent(item: GoogleEvent): PlannerEvent | null {
     private: item.visibility === "private" || item.visibility === "confidential",
     link: item.htmlLink ?? null,
   };
+}
+
+// When this event keeps someone from being booked. Wider than toEvent: all-day
+// events, time out of office and the app's own blocks count too.
+export function toBusy(item: GoogleEvent, zone: string): { start: number; end: number } | null {
+  if (item.status === "cancelled") return null;
+  if (item.eventType === "workingLocation" || item.eventType === "birthday") return null;
+  if (item.attendees?.find((person) => person.self)?.responseStatus === "declined") return null;
+  if (item.start?.dateTime && item.end?.dateTime) {
+    return { start: Date.parse(item.start.dateTime), end: Date.parse(item.end.dateTime) };
+  }
+  // All-day notes marked "Free", such as holidays, shouldn't close a whole day.
+  if (!item.start?.date || !item.end?.date || item.transparency === "transparent") return null;
+  return { start: wallTime(item.start.date, 0, zone), end: wallTime(item.end.date, 0, zone) };
 }
 
 export function googleSource(accessToken: string, zone: string, onSignedOut: () => void): Source {
@@ -170,6 +184,7 @@ export function googleSource(accessToken: string, zone: string, onSignedOut: () 
         events: all.filter((event) => event.end > now - DAY),
         history: all.filter((event) => event.end <= now),
         blocks: items.map((item) => toBlock(item, zone)).filter(present),
+        busy: items.map((item) => toBusy(item, zone)).filter(present),
       };
     },
 

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   advise,
   desiredBlocks,
+  freeSlots,
   nightKeys,
   planWeek,
   type AdviceAction,
@@ -13,10 +14,13 @@ import {
   type PlanState,
   type Source,
 } from "../lib/sleepPlanner";
+import BookingLink from "./BookingLink";
 import SleepCalendar from "./SleepCalendar";
 import SleepPanel from "./SleepPanel";
 
 const REFRESH_MS = 10_000;
+// Older than this and a booking link could offer times that are already taken.
+const STALE_MS = 60_000;
 
 type WeekScreenProps = {
   source: Source;
@@ -185,6 +189,12 @@ export default function WeekScreen({
     });
   }
 
+  function bookingSlots() {
+    const now = Date.now();
+    if (!data?.busy || now - data.now > STALE_MS) return null;
+    return freeSlots({ busy: data.busy, events: data.events, state, now });
+  }
+
   if (!data || !advice) {
     return (
       <main className="flex min-h-[100svh] flex-col items-center justify-center gap-4 bg-[#080f1d] px-5 text-center text-sm text-[#a9b5ca]">
@@ -219,6 +229,7 @@ export default function WeekScreen({
           onRemove={handleRemove}
           onEdit={onEdit}
           onReset={onReset}
+          booking={source.sample ? undefined : <BookingLink getSlots={bookingSlots} busy={busy} />}
         />
       </SleepCalendar>
     </main>

@@ -61,6 +61,8 @@ type SleepPanelProps = {
   onRemove?: () => void;
   onEdit?: () => void;
   onReset?: () => void;
+  /** The booking link button, when there is a real calendar behind it. */
+  booking?: React.ReactNode;
 };
 
 const linkStyle =
@@ -80,6 +82,7 @@ export default function SleepPanel({
   onRemove,
   onEdit,
   onReset,
+  booking,
 }: SleepPanelProps) {
   const { from, to } = axisFor(advice, zone);
   const position = (hour: number) => ((hour - from) / (to - from)) * 100;
@@ -206,6 +209,8 @@ export default function SleepPanel({
           </p>
         )}
       </section>
+
+      {booking}
 
       <footer className="mt-auto border-t border-[#dde3ea] pt-2 text-xs leading-5 text-[#5e6266]">
         {!sample && (

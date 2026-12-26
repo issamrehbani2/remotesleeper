@@ -3,6 +3,7 @@ import { advise as adviseJs } from "./planner/advice.js";
 import { applyFollowUp as applyJs, describeHistory as describeJs, followUps as followUpsJs } from "./planner/followups.js";
 import { desiredBlocks as desiredJs, planWeek as planWeekJs, sleepLength as sleepLengthJs, summarize as summarizeJs } from "./planner/plan.js";
 import { makeSample as makeSampleJs, sampleSource as sampleSourceJs, SAMPLE_SETTINGS as SAMPLE } from "./planner/sample.js";
+import { freeSlots as freeSlotsJs } from "./planner/slots.js";
 import * as time from "./planner/time.js";
 
 export type PlannerEvent = {
@@ -63,6 +64,8 @@ export type CalendarData = {
   events: PlannerEvent[];
   history: PlannerEvent[];
   blocks: Block[];
+  /** Everything that takes up time, including all-day events the planner skips. */
+  busy?: { start: number; end: number }[];
 };
 
 export type Source = {
@@ -158,6 +161,14 @@ export const desiredBlocks = desiredJs as unknown as (
   settings: Settings,
   now: number,
 ) => Block[];
+
+/** Start times of the free half hours a client can book. */
+export const freeSlots = freeSlotsJs as unknown as (input: {
+  busy: { start: number; end: number }[];
+  events: PlannerEvent[];
+  state: PlanState;
+  now: number;
+}) => number[];
 
 export const summarize = summarizeJs as (nights: Night[]) => { average: number; short: number };
 export const sleepLength = sleepLengthJs as unknown as (settings: Settings) => number;
