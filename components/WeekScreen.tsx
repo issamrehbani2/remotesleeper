@@ -370,7 +370,8 @@ export default function WeekScreen({
       );
       return;
     }
-    if (action.do === "dismiss") {
+    // Keeping a late call means fitting sleep around it, so that one is saved below.
+    if (action.do === "dismiss" && !action.key!.startsWith("late:")) {
       save({ ...state, dismissed: { ...state.dismissed, [action.key!]: true } });
       setOpen(null);
       return;
@@ -434,6 +435,7 @@ export default function WeekScreen({
         setNotice(`Done. Tonight is saved: ${timeLabel(saved.start, zone)} to ${timeLabel(saved.end, zone)}.${short}`);
       }
       if (["protect", "release"].includes(action.do)) setNotice("Done. Your sleep is in your calendar.");
+      if (action.do === "dismiss") setNotice("Kept. Your sleep fits around it.");
       if (action.do === "nap") setNotice("Done. Your nap is in your calendar.");
       if (action.do === "accept") setNotice("Invite accepted.");
     });
@@ -634,7 +636,7 @@ export default function WeekScreen({
               onPreview={setTrying}
               onOpen={openSuggestion}
               onEditEvent={clicked && (() => setEditing(openEvent(clicked)))}
-              onDetails={popup?.kind === "suggestion" && popup.quick ? () => show({ ...popup, quick: false }) : undefined}
+              quick={popup?.kind === "suggestion" && !!popup.quick}
             />
           ) : (
             <NightCard
