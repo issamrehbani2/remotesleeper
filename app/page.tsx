@@ -13,9 +13,6 @@ export default function Home() {
         events={calendar.events}
         status={calendar.status}
         message={calendar.message}
-        canSignIn={calendar.canSignIn}
-        busy={calendar.busy}
-        onSignIn={calendar.signIn}
       />
     );
   }
