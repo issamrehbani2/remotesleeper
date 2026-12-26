@@ -521,13 +521,14 @@ footer nav{display:flex;flex-wrap:wrap;gap:4px 20px}footer nav a{padding:10px 0;
  .end .joins .said{grid-column:1/-1}
 }
 #top .picker .find{z-index:40}
-/* two calendar buttons, one under the other, always the same size */
-#top .joins,.end .joins{display:grid;grid-template-columns:minmax(0,1fr);width:max-content;max-width:100%;gap:8px}
+/* two big calendar buttons, side by side and the same size */
+#top .joins,.end .joins{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:500px;max-width:100%;gap:12px}
 .end .joins{margin-inline:auto}
-#top .joins .btn,.end .joins .btn{width:100%;min-height:52px;padding:4px 20px;border-radius:40px;line-height:1.15}
+#top .joins .btn,.end .joins .btn{width:100%;grid-column:auto;order:0;min-height:68px;padding:8px 12px;border-radius:40px;font-size:22px;line-height:1.15}
 #top .joins .btn.gold,.end .joins .btn.gold{grid-column:auto;order:0}
-.joins .btn small{font-size:15px}
-@media (max-width:900px){#top .joins,.end .joins{width:100%}#top .joins .btn,.end .joins .btn{min-height:50px;border-radius:30px}}
+.end .joins .said{grid-column:1/-1}
+@media (max-width:900px){#top .joins,.end .joins{width:100%;gap:8px}}
+@media (max-width:430px){#top .joins .btn,.end .joins .btn{min-height:60px;padding:6px;font-size:18px}}
 </style>
 </head>
 <body>
@@ -548,9 +549,9 @@ footer nav{display:flex;flex-wrap:wrap;gap:4px 20px}footer nav a{padding:10px 0;
   </div>
   <div class="acts">
    <p class="tag">Book. Rest.</p>
-   <div class="joins" role="group" aria-label="Sign up">
-    <button type="button" class="btn gold cta" onclick="rsConnect(this)">Connect Google Calendar</button>
-    <button type="button" class="btn line soon quiet">Connect Apple Calendar <small>Coming soon</small></button>
+   <div class="joins" role="group" aria-label="Connect a calendar">
+    <button type="button" class="btn gold cta" onclick="rsConnect(this)">Google Calendar</button>
+    <button type="button" class="btn line soon cta">Your calendar</button>
     <p class="said" role="status"></p>
    </div>
   </div>
@@ -704,7 +705,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:4px 20px}footer nav a{padding:10px 0;
  <div class="qa">
   <div><h3>Do I need a wearable?</h3><p>No. You will enter your sleep.</p></div>
   <div><h3>Do clients see my sleep?</h3><p>No. They will see open times.</p></div>
-  <div><h3>Which calendar?</h3><p>Google today. We only add what you choose. Apple is coming soon.</p></div>
+  <div><h3>Which calendar?</h3><p>Google today. We only add what you choose.</p></div>
   <div><h3>Is this medical advice?</h3><p>No. General guidance and estimates.</p></div>
  </div>
 </section>
@@ -720,9 +721,9 @@ footer nav{display:flex;flex-wrap:wrap;gap:4px 20px}footer nav a{padding:10px 0;
  <p class="local"><span data-city></span> <b data-now></b></p>
  <h2 class="echo"><span class="hpre">So you are a remote worker, <b>NOW</b> you can be a</span> <span class="hmain">Remote <br>Sleeper.</span></h2>
  <p class="tag">Book. Rest.</p>
-   <div class="joins" role="group" aria-label="Sign up">
-    <button type="button" class="btn gold cta" onclick="rsConnect(this)">Connect Google Calendar</button>
-    <button type="button" class="btn line soon quiet">Connect Apple Calendar <small>Coming soon</small></button>
+   <div class="joins" role="group" aria-label="Connect a calendar">
+    <button type="button" class="btn gold cta" onclick="rsConnect(this)">Google Calendar</button>
+    <button type="button" class="btn line soon cta">Your calendar</button>
     <p class="said" role="status"></p>
    </div>
 </section>
