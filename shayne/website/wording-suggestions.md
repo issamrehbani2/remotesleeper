@@ -29,3 +29,6 @@ Checked 2026-12-26 against `index.html`, `404.html`, the research notes and the 
 ## For the builder (app, not website)
 - Login screen "We only read your calendar. It stays in your browser." is fine today and must change when booking is added.
 - Login screen timeline shows sleep shifting later after a call. Better to show the call moving or closing, and sleep staying put.
+
+## Update
+Booking is expected by 2026-12-27. Keep "being built" wording until someone has made a real test booking. After that, the hero line can stay as it is now and booking can move to "In the app today".
