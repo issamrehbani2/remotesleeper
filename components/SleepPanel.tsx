@@ -10,9 +10,18 @@ import {
   type Decision,
   type Night,
   type PlannerEvent,
+  type Preview,
   type Times,
 } from "../lib/sleepPlanner";
 import WeekStrip, { STATES } from "./WeekStrip";
+
+/** What a choice would do to the calendar. Some, like keeping a night, change nothing. */
+function previewFor(decision: Decision, action: AdviceAction) {
+  if (action.preview) return action.preview;
+  const { preview } = decision;
+  if (action.do === "copy") return preview?.moves.length ? preview : undefined;
+  return ["move", "protect", "release"].includes(action.do) ? preview : undefined;
+}
 
 type SleepPanelProps = {
   advice: Advice;
@@ -36,6 +45,8 @@ type SleepPanelProps = {
   error: string;
   copied: boolean;
   onAction: (action: AdviceAction) => void;
+  /** Acts a choice out in the calendar, without making it. */
+  onPreview: (preview: Preview | undefined) => void;
   onUndo?: () => void;
   onRemove?: () => void;
   onEdit?: () => void;
@@ -66,6 +77,7 @@ export default function SleepPanel({
   error,
   copied,
   onAction,
+  onPreview,
   onUndo,
   onRemove,
   onEdit,
@@ -82,12 +94,23 @@ export default function SleepPanel({
       <h3 className="text-base font-medium leading-6">{decision.title}</h3>
       <p className="mt-1 text-sm leading-5">{decision.detail}</p>
       <p className="mt-1 text-sm leading-5 text-[#a9b5ca]">{decision.body}</p>
+      {decision.actions.some((action) => previewFor(decision, action)) && (
+        <p className="mt-1 text-sm leading-5 text-[#a9b5ca]">
+          <span className="[@media(hover:none)]:hidden">Point at an option to see what it does. </span>
+          Nothing changes until you choose.
+        </p>
+      )}
       {decision.actions.map((action) => (
         <button
           key={`${action.do}-${action.label}`}
           type="button"
           disabled={busy}
           onClick={() => onAction(action)}
+          // Not for a finger, as a tap already makes the choice.
+          onPointerEnter={(event) => event.pointerType !== "touch" && onPreview(previewFor(decision, action))}
+          onPointerLeave={() => onPreview(undefined)}
+          onFocus={(event) => event.currentTarget.matches(":focus-visible") && onPreview(previewFor(decision, action))}
+          onBlur={() => onPreview(undefined)}
           className={`mt-2 block min-h-10 w-full rounded-full px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a8c7fa] disabled:opacity-50 ${
             action.primary
               ? "bg-[#a8c7fa] text-[#062e6f] hover:bg-[#c2d7fc]"

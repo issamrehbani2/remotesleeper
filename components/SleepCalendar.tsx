@@ -50,9 +50,9 @@ const COLORS = {
   "wind-down": { backgroundColor: "#616161", borderColor: "#616161", textColor: "#ffffff" },
 };
 
-// Events the sleep plan suggests changing, and where they would go.
+// Events the sleep plan suggests changing.
 const FIX = { backgroundColor: "#c5221f", borderColor: "#c5221f", textColor: "#ffffff" };
-const GHOST = { backgroundColor: "#e1f5fe", borderColor: "#039be5", textColor: "#01579b" };
+
 
 const BLOCK_TITLES = { sleep: "Sleep", nap: "Nap", "wind-down": "To-do list" };
 
@@ -164,8 +164,41 @@ function dayHeader({ date, view, isToday }: DayHeaderContentArg) {
   );
 }
 
+/** Hours an event would slide down the grid. Another day has no path to show. */
+function slideHours(preview: Preview | undefined, id: string, zone: string) {
+  const move = preview?.moves.find((item) => item.id === id);
+  if (!move || dateKey(move.start, zone) !== dateKey(move.from.start, zone)) return undefined;
+  const hours = (move.start - move.from.start) / HOUR;
+  return { top: hours, bottom: hours };
+}
+
+/** Hours each end of a saved night would shift. A change of day has no path to show. */
+function sleepShift(preview: Preview | undefined, block: Block, zone: string) {
+  const night = block.type === "sleep" ? preview?.sleep.find((item) => item.key === block.nightDate) : undefined;
+  if (!night || (night.start === block.start && night.end === block.end)) return undefined;
+  const sameDay = (a: number, b: number) => dateKey(a, zone) === dateKey(b, zone);
+  if (!sameDay(night.start, block.start) || !sameDay(night.end, block.end)) return undefined;
+  return { top: (night.start - block.start) / HOUR, bottom: (night.end - block.end) / HOUR };
+}
+
+function sleepMotion(preview: Preview | undefined, block: Block, zone: string) {
+  if (sleepShift(preview, block, zone)) return "gc-stretch";
+  const night = block.type === "sleep" && preview?.sleep.find((item) => item.key === block.nightDate);
+  return night && (night.start !== block.start || night.end !== block.end) ? "gc-vanish" : "";
+}
+
+type Motion = { top: number; bottom: number };
+
+// The preview is only drawn: the event itself stays put until the user confirms.
+// Set from the content, as the calendar keeps an event's element when it changes.
+const setMotion = (motion: Motion | undefined) => (content: HTMLElement | null) => {
+  const style = content?.closest<HTMLElement>(".fc-event")?.style;
+  style?.setProperty("--top", String(motion?.top ?? 0));
+  style?.setProperty("--bottom", String(motion?.bottom ?? 0));
+};
+
 function eventContent({ event, timeText, view }: EventContentArg) {
-  const { movesTo, gap, ghostSleep } = event.extendedProps as { movesTo?: string; gap?: number; ghostSleep?: string };
+  const { movesTo, ghostSleep, motion } = event.extendedProps as { movesTo?: string; ghostSleep?: string; motion?: Motion };
   if (ghostSleep) return <div className="gc-ghost-sleep">{ghostSleep}</div>;
   const short = !event.end || !event.start || event.end.getTime() - event.start.getTime() < 3_600_000;
   // Events under an hour get one line, "Title, 10am", as there's no room for two.
@@ -173,28 +206,22 @@ function eventContent({ event, timeText, view }: EventContentArg) {
   if (movesTo) {
     const from = timeText.split(" – ")[0];
     return (
-      <div className={`gc-event ${oneLine ? "gc-event-line" : ""}`} title={`${event.title}: ${from} to ${movesTo}`}>
+      <div ref={setMotion(motion)} className={`gc-event ${oneLine ? "gc-event-line" : ""}`} title={`${event.title}: ${from} to ${movesTo}`}>
         <span className="gc-event-title">
-          {from} → {movesTo}
+          Move to {movesTo}
         </span>
         <span>{event.title}</span>
       </div>
     );
   }
   return (
-    <>
-      {/* From the old time down to this one, as a share of this event's height. */}
-      {gap !== undefined && view.type !== "dayGridMonth" && (
-        <span aria-hidden="true" className="gc-move-arrow" style={{ height: `${gap * 100}%` }} />
-      )}
-      <div className={`gc-event ${oneLine ? "gc-event-line" : ""}`}>
-        <span className="gc-event-title">
-          {event.title}
-          {oneLine && ","}
-        </span>
-        <span>{oneLine ? timeText.split(" – ")[0] : timeText}</span>
-      </div>
-    </>
+    <div ref={setMotion(motion)} className={`gc-event ${oneLine ? "gc-event-line" : ""}`}>
+      <span className="gc-event-title">
+        {event.title}
+        {oneLine && ","}
+      </span>
+      <span>{oneLine ? timeText.split(" – ")[0] : timeText}</span>
+    </div>
   );
 }
 
@@ -225,6 +252,8 @@ type SleepCalendarProps = {
   attention: string[];
   /** What the panel is pointing at: events by id, and the sleep of one night. */
   pointed: { events: string[]; night?: string };
+  /** Acts the preview out: for as long as an option is pointed at, or a few times on a touch screen. */
+  play?: "hover" | "touch";
   /** An event was clicked, so the panel can follow. */
   onPick: (id: string) => void;
   zone: string;
@@ -260,6 +289,7 @@ export default function SleepCalendar({
   preview,
   attention,
   pointed,
+  play,
   onPick,
   zone,
   now,
@@ -295,9 +325,18 @@ export default function SleepCalendar({
         .find((part) => part.type === "timeZoneName")?.value ?? "",
   );
 
+  // The preview slides by hours, so it needs to know how tall one is.
+  function measure() {
+    const slot = gridRef.current?.querySelector(".fc-timegrid-slot-lane");
+    if (slot) gridRef.current!.style.setProperty("--hour", `${slot.getBoundingClientRect().height * 4}px`);
+  }
+
   // The grid changes width when the side list opens, without a window resize.
   useEffect(() => {
-    const observer = new ResizeObserver(() => calendarRef.current?.getApi().updateSize());
+    const observer = new ResizeObserver(() => {
+      calendarRef.current?.getApi().updateSize();
+      measure();
+    });
     observer.observe(gridRef.current!);
     return () => observer.disconnect();
   }, []);
@@ -316,37 +355,40 @@ export default function SleepCalendar({
           start: wallClock(event.start, zone),
           end: wallClock(event.end, zone),
           ...(attention.includes(event.id) ? FIX : COLORS[event.status === "pending" ? "pending" : "meeting"]),
-          classNames: [attention.includes(event.id) ? "gc-fix" : "", spotlight && !pointed.events.includes(event.id) ? "gc-dim" : ""],
+          classNames: [attention.includes(event.id) ? "gc-fix" : "", spotlight && !pointed.events.includes(event.id) ? "gc-dim" : "",
+            play && slideHours(preview, event.id, zone) ? "gc-slide" : "",
+          ],
           editable: event.canEdit,
-          extendedProps: { event, movesTo: moveLabel(preview, event.id, zone) },
+          extendedProps: { event, movesTo: moveLabel(preview, event.id, zone), motion: play && slideHours(preview, event.id, zone) },
         })),
-      ...(hidden.meeting ? [] : (preview?.moves ?? [])).map((move) => ({
-        id: `ghost-${move.id}`,
-        title: move.title,
-        start: wallClock(move.start, zone),
-        end: wallClock(move.end, zone),
-        ...GHOST,
-        classNames: ["gc-ghost"],
-        editable: false,
-        extendedProps: {
-          gap:
-            move.start > move.from.end && dateKey(move.start, zone) === dateKey(move.from.end, zone)
-              ? (move.start - move.from.end) / (move.end - move.start)
-              : undefined,
-        },
-      })),
       // In the background, so meetings keep their full width on top of it.
       ...(hidden.sleep || view === "dayGridMonth" ? [] : (preview?.sleep ?? []))
-        // Next to an event that moves, saved sleep needs no second outline.
-        .filter((night) => !preview?.moves.length || !blocks.some((block) => block.type === "sleep" && block.nightDate === night.key))
+        // Saved sleep that acts out the change itself needs no second block.
+        .filter((night) => {
+          const block = blocks.find((item) => item.type === "sleep" && item.nightDate === night.key);
+          if (!block) return true;
+          if (block.start === night.start && block.end === night.end) return false;
+          return play ? !sleepShift(preview, block, zone) : !preview?.moves.length;
+        })
         .map((night) => ({
         id: `ghost-sleep-${night.key}`,
         start: wallClock(night.start, zone),
         end: wallClock(night.end, zone),
         display: "background",
-        classNames: ["gc-ghost-bg"],
+        classNames: play && (!preview?.moves.length || blocks.some((block) => block.type === "sleep" && block.nightDate === night.key)) ? ["gc-ghost-bg", "gc-appear"] : ["gc-ghost-bg"],
         extendedProps: { ghostSleep: `Sleep ${timeLabel(night.start, zone)} – ${timeLabel(night.end, zone)}` },
       })),
+      ...(preview?.nap && !hidden.extra
+        ? [{
+            id: "preview-nap",
+            title: BLOCK_TITLES.nap,
+            start: wallClock(preview.nap.start, zone),
+            end: wallClock(preview.nap.end, zone),
+            ...COLORS.nap,
+            classNames: ["gc-appear"],
+            editable: false,
+          }]
+        : []),
       ...blocks
         .filter((block) => !hidden[block.type === "sleep" ? "sleep" : "extra"])
         .map((block) => ({
@@ -355,14 +397,17 @@ export default function SleepCalendar({
           start: wallClock(block.start, zone),
           end: wallClock(block.end, zone),
           ...COLORS[block.type],
-          classNames: spotlight && block.nightDate !== pointed.night ? ["gc-dim"] : [],
+          classNames: [
+            spotlight && block.nightDate !== pointed.night ? "gc-dim" : "",
+            play ? sleepMotion(preview, block, zone) : "",
+          ],
           editable: block.start > now,
           // The others are too short to grab by an edge.
           durationEditable: block.start > now && block.type === "sleep",
-          extendedProps: { block },
+          extendedProps: { block, motion: play && sleepShift(preview, block, zone) },
         })),
     ],
-    [events, blocks, preview, attention, pointed, spotlight, zone, hidden, view, now],
+    [events, blocks, preview, attention, pointed, spotlight, play, zone, hidden, view, now],
   );
 
   // Day view is taller than the screen, so bring the suggested change into sight.
@@ -388,6 +433,7 @@ export default function SleepCalendar({
     setTitle(rangeTitle(type, currentStart, currentEnd));
     setView(type);
     setShown({ start: currentStart, end: currentEnd });
+    requestAnimationFrame(measure);
     onRangeChange?.(new Date(fromGrid(info.start, zone)), new Date(fromGrid(info.end, zone)));
   }
 
@@ -576,6 +622,7 @@ export default function SleepCalendar({
           {banner}
           <div
             ref={gridRef}
+            data-play={play}
             className="sleep-calendar min-h-0 flex-1 overflow-hidden rounded-3xl bg-white pt-1 pr-2"
             style={{ "--zone": `"${offset}"` } as React.CSSProperties}
           >

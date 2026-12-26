@@ -271,8 +271,8 @@ body {
   text-align: center;
 }
 
-/* Suggested changes: what's in the way, where it would go, and the sleep after. */
-/* Outlines, as a border would take room from short events and the arrow. */
+/* Suggested changes: what's in the way, and the sleep after. */
+/* An outline, as a border would take room from short events. */
 .sleep-calendar .fc .gc-fix {
   border-width: 0;
   outline: 2px solid #c5221f;
@@ -288,14 +288,8 @@ body {
   opacity: 0.3;
 }
 
-.sleep-calendar .fc .gc-ghost {
-  border-width: 0;
-  outline: 2px dashed #039be5;
-  outline-offset: -2px;
-}
-
 .sleep-calendar .fc .gc-ghost-bg {
-  border: 2px dashed #7986cb;
+  border-width: 0;
   border-radius: 8px;
   background: #e8eaf6;
   opacity: 1;
@@ -310,22 +304,109 @@ body {
   line-height: 1.15;
 }
 
-.sleep-calendar .gc-move-arrow {
-  position: absolute;
-  bottom: 100%;
-  left: 50%;
-  border-left: 2px solid #c5221f;
-  pointer-events: none;
+/* A preview of the change: an event slides to its new time, sleep changes
+   length, and new blocks fade in. Drawn only. Nothing is saved. */
+@keyframes gc-slide {
+  0%,
+  15%,
+  95%,
+  100% {
+    top: 0;
+    bottom: 0;
+  }
+  45%,
+  85% {
+    top: calc(var(--hour) * var(--top));
+    bottom: calc(var(--hour) * var(--bottom) * -1);
+    background-color: #039be5;
+    outline-color: #039be5;
+  }
 }
 
-.sleep-calendar .gc-move-arrow::after {
-  content: "";
-  position: absolute;
-  bottom: 0;
-  left: -6px;
-  border: 5px solid transparent;
-  border-top: 7px solid #c5221f;
-  border-bottom: 0;
+@keyframes gc-stretch-top {
+  0%,
+  15%,
+  95%,
+  100% {
+    top: 0;
+  }
+  45%,
+  85% {
+    top: calc(var(--hour) * var(--top));
+  }
+}
+
+@keyframes gc-stretch-bottom {
+  0%,
+  15%,
+  95%,
+  100% {
+    bottom: 0;
+  }
+  45%,
+  85% {
+    bottom: calc(var(--hour) * var(--bottom) * -1);
+  }
+}
+
+@keyframes gc-appear {
+  0%,
+  15%,
+  95%,
+  100% {
+    opacity: 0;
+  }
+  45%,
+  85% {
+    opacity: 1;
+  }
+}
+
+@keyframes gc-vanish {
+  0%,
+  15%,
+  95%,
+  100% {
+    opacity: 1;
+  }
+  45%,
+  85% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .sleep-calendar .fc .gc-slide {
+    animation: gc-slide 3.5s ease-in-out infinite;
+  }
+
+  /* Sleep past midnight is drawn in two parts, so each end moves on its own. */
+  .sleep-calendar .fc .gc-stretch.fc-event-start {
+    animation: gc-stretch-top 3.5s ease-in-out infinite;
+  }
+
+  .sleep-calendar .fc .gc-stretch.fc-event-end {
+    animation: gc-stretch-bottom 3.5s ease-in-out infinite;
+  }
+
+  .sleep-calendar .fc .gc-stretch.fc-event-start.fc-event-end {
+    animation:
+      gc-stretch-top 3.5s ease-in-out infinite,
+      gc-stretch-bottom 3.5s ease-in-out infinite;
+  }
+
+  /* The old sleep makes way when the new one can't be reached by stretching. */
+  .sleep-calendar .fc .gc-vanish {
+    animation: gc-vanish 3.5s ease-in-out infinite;
+  }
+
+  .sleep-calendar .fc .gc-appear {
+    animation: gc-appear 3.5s ease-in-out infinite;
+  }
+
+  .sleep-calendar[data-play="touch"] .fc .fc-event {
+    animation-iteration-count: 3;
+  }
 }
 
 /* The morning after, in day view. */
