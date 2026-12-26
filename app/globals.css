@@ -271,6 +271,68 @@ body {
   text-align: center;
 }
 
+/* Suggested changes: what's in the way, where it would go, and the sleep after. */
+/* Outlines, as a border would take room from short events and the arrow. */
+.sleep-calendar .fc .gc-fix {
+  border-width: 0;
+  outline: 2px solid #c5221f;
+  outline-offset: -2px;
+}
+
+/* What the panel isn't pointing at steps back, until you move onto the calendar. */
+.sleep-calendar .fc .fc-event {
+  transition: opacity 0.25s;
+}
+
+.sleep-calendar .fc:not(:hover):not(:focus-within) .gc-dim {
+  opacity: 0.3;
+}
+
+.sleep-calendar .fc .gc-ghost {
+  border-width: 0;
+  outline: 2px dashed #039be5;
+  outline-offset: -2px;
+}
+
+.sleep-calendar .fc .gc-ghost-bg {
+  border: 2px dashed #7986cb;
+  border-radius: 8px;
+  background: #e8eaf6;
+  opacity: 1;
+}
+
+.sleep-calendar .gc-ghost-sleep {
+  overflow: hidden;
+  padding: 2px 6px;
+  color: #3f51b5;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.15;
+}
+
+.sleep-calendar .gc-move-arrow {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  border-left: 2px solid #c5221f;
+  pointer-events: none;
+}
+
+.sleep-calendar .gc-move-arrow::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: -6px;
+  border: 5px solid transparent;
+  border-top: 7px solid #c5221f;
+  border-bottom: 0;
+}
+
+/* The morning after, in day view. */
+.sleep-calendar .fc .gc-next-day {
+  background: #f8fafd;
+}
+
 /* A red dot and line for the current time. */
 .sleep-calendar .fc .fc-timegrid-now-indicator-line {
   border-width: 2px 0 0;
@@ -291,8 +353,7 @@ body {
   display: none;
 }
 
-.night-bar,
-.night-lantern {
+.night-bar {
   transition:
     left 0.9s ease,
     width 0.9s ease,
@@ -300,8 +361,7 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .night-bar,
-  .night-lantern {
+  .night-bar {
     transition: none;
   }
 }

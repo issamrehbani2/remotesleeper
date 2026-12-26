@@ -1,5 +1,5 @@
 // Typed entry point to the plain JavaScript planner in ./planner.
-import { advise as adviseJs, isProtected as isProtectedJs, nightsInView as nightsInViewJs } from "./planner/advice.js";
+import { advise as adviseJs, isProtected as isProtectedJs } from "./planner/advice.js";
 import { applyFollowUp as applyJs, describeHistory as describeJs, followUps as followUpsJs } from "./planner/followups.js";
 import { blockId as blockIdJs, placementProblem as placementProblemJs, desiredBlocks as desiredJs, planWeek as planWeekJs, sleepLength as sleepLengthJs, summarize as summarizeJs } from "./planner/plan.js";
 import { makeSample as makeSampleJs, sampleSource as sampleSourceJs, SAMPLE_SETTINGS as SAMPLE } from "./planner/sample.js";
@@ -65,9 +65,6 @@ export type PlanState = {
   only?: string[];
 };
 
-/** The days on screen, as date keys. `to` is the day after the last one. */
-export type View = { from: string; to: string };
-
 export type CalendarData = {
   now: number;
   nights: number;
@@ -107,6 +104,8 @@ export type Night = {
   full: boolean;
   short: boolean;
   moved: boolean;
+  /** Only "protected" is long enough, clear of meetings and saved in the calendar. */
+  state: "protected" | "short" | "clash" | "unsaved" | "open";
 };
 
 export type Move = { id: string; start: number; end: number; from: { start: number; end: number } };
@@ -126,14 +125,34 @@ export type AdviceAction = {
   event?: string;
 };
 
-export type Advice = {
+/** What the calendar draws to show the advice. */
+export type Preview = {
+  /** Events to look at. */
+  fix: string[];
+  /** Where they would go. */
+  moves: (Move & { title: string })[];
+  /** The sleep that would follow. */
+  sleep: { key: string; start: number; end: number }[];
+};
+
+/** Something only the user can settle. The open one is drawn in the calendar. */
+export type Decision = {
   id: string;
-  nights: Night[];
+  /** The night it is about. */
   focus?: string;
   title: string;
   detail: string;
   body: string;
   actions: AdviceAction[];
+  preview?: Preview;
+};
+
+export type Advice = {
+  status: { safe: boolean; title: string; detail: string };
+  nights: Night[];
+  decisions: Decision[];
+  /** Habits around the sleep itself, such as a nap. */
+  around: { id: string; label: string; time: string }[];
 };
 
 export type FollowUp = {
@@ -149,10 +168,8 @@ export type FollowUp = {
 export const advise = adviseJs as unknown as (input: {
   state: PlanState;
   data: CalendarData & { sample?: boolean };
-  view?: View;
 }) => Advice;
 
-export const nightsInView = nightsInViewJs as unknown as (data: CalendarData, zone: string, view?: View) => string[];
 export const isProtected = isProtectedJs as unknown as (state: PlanState, key: string) => boolean;
 
 export const followUps = followUpsJs as unknown as (input: {
@@ -178,10 +195,10 @@ export const planWeek = planWeekJs as unknown as (
   events: PlannerEvent[],
   settings: Settings,
   placed?: Placed,
-) => Night[];
+) => Omit<Night, "state">[];
 
 export const desiredBlocks = desiredJs as unknown as (
-  nights: Night[],
+  nights: Omit<Night, "state">[],
   events: PlannerEvent[],
   settings: Settings,
   now: number,
@@ -196,7 +213,7 @@ export const placementProblem = placementProblemJs as unknown as (
   zone: string,
 ) => string | null;
 
-export const summarize = summarizeJs as (nights: Night[]) => { average: number; short: number };
+export const summarize = summarizeJs as (nights: Pick<Night, "hours" | "short">[]) => { average: number; short: number };
 export const sleepLength = sleepLengthJs as unknown as (settings: Settings) => number;
 
 export const SAMPLE_SETTINGS = SAMPLE as unknown as Settings;

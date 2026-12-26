@@ -4,11 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   advise,
   blockId,
-  dateKey,
   desiredBlocks,
   isProtected,
   nightKeys,
-  nightsInView,
   placementProblem,
   planWeek,
   type AdviceAction,
@@ -21,9 +19,8 @@ import {
   type PlanState,
   type Source,
   type Times,
-  type View,
 } from "../lib/sleepPlanner";
-import SleepCalendar from "./SleepCalendar";
+import SleepCalendar, { type CalendarHandle } from "./SleepCalendar";
 import SleepPanel from "./SleepPanel";
 
 const REFRESH_MS = 10_000;
@@ -41,12 +38,12 @@ type WeekScreenProps = {
   banner?: React.ReactNode;
 };
 
-/** Writes the blocks for protected nights. With a view, only for nights on screen. */
-async function syncBlocks(source: Source, state: PlanState, view?: View) {
+/** Writes the blocks for every protected night. */
+async function syncBlocks(source: Source, state: PlanState) {
   if (state.window === null) return;
   const data = await source.load();
   const events = data.events.filter((event) => event.status === "fixed");
-  const keys = nightsInView(data, state.settings.zone, view).filter((key) => isProtected(state, key));
+  const keys = nightKeys(data.now, state.settings.zone, data.nights).filter((key) => isProtected(state, key));
   const nights = planWeek(keys, state.window, events, state.settings, state.placed);
   // A sync removes whatever it isn't given, so hand back the other nights as they are.
   // Not ones that have started, or second copies: a sync would add those again.
@@ -69,7 +66,9 @@ export default function WeekScreen({
   const [state, setState] = useState(initialState);
   const [data, setData] = useState<CalendarData | null>(null);
   const [extra, setExtra] = useState<PlannerEvent[]>([]);
-  const [view, setView] = useState<View>();
+  const [openId, setOpenId] = useState<string>();
+  /** A night picked in the panel that has nothing to decide. */
+  const [pickedNight, setPickedNight] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -79,6 +78,7 @@ export default function WeekScreen({
   const rangeRef = useRef<{ from: number; to: number } | null>(null);
   const turnRef = useRef(0);
   const draggingRef = useRef(false);
+  const calendarRef = useRef<CalendarHandle>(null);
 
   const fail = useCallback((problem: unknown) => {
     setError(problem instanceof Error ? problem.message : "Something went wrong. Please try again.");
@@ -119,18 +119,17 @@ export default function WeekScreen({
 
   const { zone } = state.settings;
 
-  // Other days were opened. Advise on those, and fetch its meetings so it doesn't look empty.
+  // Other days were opened, so fetch their meetings. The plan itself stays the same.
   const showRange = useCallback(
     (start: Date, end: Date) => {
       const range = { from: start.getTime(), to: end.getTime() };
-      setView({ from: dateKey(range.from, zone), to: dateKey(range.to, zone) });
       rangeRef.current = range;
       source.range?.(range.from, range.to).then((found) => {
         // Mid-drag, the next refresh picks this week up instead.
         if (range === rangeRef.current && !draggingRef.current) setExtra(found);
       }, fail);
     },
-    [source, fail, zone],
+    [source, fail],
   );
 
   // New events arriving mid-drag would make the calendar lose the drop.
@@ -146,9 +145,26 @@ export default function WeekScreen({
   }, [data, extra]);
 
   const advice = useMemo(
-    () => (data ? advise({ state, data: { ...data, sample: source.sample }, view }) : null),
-    [state, data, source, view],
+    () => (data ? advise({ state, data: { ...data, sample: source.sample } }) : null),
+    [state, data, source],
   );
+
+  // The one the user opened, or else the first. It is drawn in the calendar.
+  const decision = advice?.decisions.find((item) => item.id === openId) ?? advice?.decisions[0];
+
+  // Everything in the way of sleep, not only what the open decision is about.
+  const attention = useMemo(() => advice?.decisions.flatMap((item) => item.preview?.fix ?? []) ?? [], [advice]);
+
+  // What the panel is pointing at: the open decision's events, and that night's sleep.
+  const pointed = useMemo(() => {
+    return { events: pickedNight ? [] : (decision?.preview?.fix ?? []), night: pickedNight ?? decision?.focus };
+  }, [pickedNight, decision]);
+
+  function openDecision(id: string) {
+    setCopied(false);
+    setPickedNight(undefined);
+    setOpenId(id);
+  }
 
   function save(next: PlanState) {
     setState(next);
@@ -235,6 +251,7 @@ export default function WeekScreen({
 
   function handleAction(action: AdviceAction) {
     setCopied(false);
+    setPickedNight(undefined);
     if (action.do === "open") {
       window.open(action.url, "_blank", "noopener,noreferrer");
       return;
@@ -257,11 +274,8 @@ export default function WeekScreen({
         // A new bedtime for the week replaces nights that were moved by hand.
         if (action.window !== state.window) next.placed = {};
         next.window = action.window;
-        // Protect the nights on screen, next to any that already are.
-        const all = nightKeys(data!.now, zone, data!.nights);
-        const shown = nightsInView(data!, zone, view);
-        const only = all.filter((key) => shown.includes(key) || isProtected(state, key));
-        next.only = only.length === all.length ? undefined : only;
+        // One tap covers the whole plan, whatever days are on screen.
+        next.only = undefined;
       }
       if (action.do === "release") {
         next.placed = { ...next.placed };
@@ -283,10 +297,10 @@ export default function WeekScreen({
           moved.push(move);
           setUndo({ moves: [...moved] });
         }
-        setNotice(moves.length === 1 ? "Meeting moved." : `${moves.length} meetings moved.`);
+        setNotice(moves.length === 1 ? "Event moved." : `${moves.length} events moved.`);
       }
       save(next);
-      await syncBlocks(source, next, view);
+      await syncBlocks(source, next);
     });
   }
 
@@ -323,8 +337,16 @@ export default function WeekScreen({
   return (
     <main>
       <SleepCalendar
+        ref={calendarRef}
         events={events}
         blocks={data.blocks}
+        preview={decision?.preview}
+        attention={attention}
+        pointed={pointed}
+        onPick={(id) => {
+          const about = advice.decisions.find((item) => item.preview?.fix.includes(id));
+          if (about) openDecision(about.id);
+        }}
         zone={state.settings.zone}
         now={data.now}
         googleLink={!source.sample}
@@ -340,7 +362,29 @@ export default function WeekScreen({
       >
         <SleepPanel
           advice={advice}
-          events={data.events}
+          openId={decision?.id}
+          focus={pickedNight ?? decision?.focus}
+          onOpen={(id) => {
+            openDecision(id);
+            const night = advice.nights.find((one) => one.key === advice.decisions.find((item) => item.id === id)?.focus);
+            if (night) calendarRef.current?.show(night.key, night.start);
+          }}
+          events={data.events.filter((event) => attention.includes(event.id))}
+          blocks={data.blocks}
+          now={data.now}
+          bedtime={state.window}
+          onNight={(night) => {
+            const about = advice.decisions.find((item) => item.focus === night.key);
+            if (about) openDecision(about.id);
+            else setPickedNight(night.key);
+            calendarRef.current?.show(night.key, night.start, true);
+          }}
+          onEditItem={(item) => {
+            const about = "event" in item && advice.decisions.find((one) => one.preview?.fix.includes(item.event.id));
+            if (about) openDecision(about.id);
+            calendarRef.current?.open(item);
+          }}
+          onMoveBlock={moveBlock}
           zone={state.settings.zone}
           sample={source.sample}
           busy={busy}
