@@ -2,7 +2,7 @@
 
 **Tagline:** Book. Rest.
 
-**Pitch:** Plan your working day around your sleep. Booking is the first proof and the demo. Focus time, exercise, meals, caffeine and travel are the wider plan.
+**Pitch:** Plan your working day around your sleep. Remote Sleeper is most useful when there is a big time gap between you and your clients, because their working day is your night. Booking is the first proof and the demo.
 
 **One line:** Wherever you live and wherever your clients are, Remote Sleeper keeps your booking link in step with your sleep, so clients can book you at any hour of their day without breaking your night.
 
@@ -25,7 +25,7 @@
 |---|---|---|
 | Problem and real-world value | 30% | Nomads with clients in many time zones get calls booked across their night. Sleep gets what is left. Talk to 3 to 5 nomads at the venue today and quote them. |
 | Implementation and usability | 30% | A working booking link whose open slots change with your sleep, plus a nightly plan. Real data, no mock features. |
-| Innovation | 20% | Booking links usually follow fixed hours, and ChronoCal is built more around scheduled sleep periods. Remote Sleeper is for remote workers with irregular calls across random time zones: it adjusts after a short night or a run of late calls. |
+| Innovation | 20% | Remote Sleeper is most useful when there is a big time gap between you and your clients, because their working day is your night. ChronoCal also adjusts to poor sleep and offers booking links, but its home page focuses on peak daytime performance. ChronoCal protects your best working hours. We protect your night from clients in other time zones. |
 | Sustainability | 15% | Pilot with Chiang Mai coworking spaces and nomad groups. Free for one link, paid for several clients or teams. |
 | Presentation | 5% | Clear and honest. No polished slides needed. |
 
@@ -165,7 +165,7 @@ The current script is in `presentation/demo-script.md`. Only say and show what w
 ## 4. Q&A prep
 
 - **"Can't I just set working hours in Calendly?"** Fixed hours don't move after a bad night or a run of late calls. Ours do.
-- **"Do other tools do this?"** ChronoCal is built more around scheduled sleep periods, for different users. Remote workers get irregular calls from random time zones, so our open times change with how they actually slept. Lifestack plans your own day, and Timeshifter plans around shifts.
+- **"Do other tools do this?"** ChronoCal also lightens meetings after poor sleep. ChronoCal protects your best working hours. We protect your night from clients in other time zones.
 - **"Is the health advice proven?"** It is general guidance from published research. The numbers are estimates and we have not tested our own app's effect.
 - **"What about privacy?"** Sleep data stays on the device. Clients only see open times.
 - **"Who pays?"** Freelancers and remote workers with several clients; later, remote teams that want people rested.

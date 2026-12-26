@@ -39,7 +39,7 @@ Play the backup video and talk over it.
 # Judge questions
 
 - **Can't I set working hours in Calendly?** Fixed hours don't move after a bad night. Ours do.
-- **Do other tools do this?** ChronoCal is built more around scheduled sleep periods, for different users. Remote workers get irregular calls from random time zones, so our open times change with how they actually slept.
+- **Do other tools do this?** ChronoCal also lightens meetings after poor sleep. ChronoCal protects your best working hours. We protect your night from clients in other time zones.
 - **Is the health advice proven?** It is general guidance from published research. We have not tested our own app's effect.
 - **What about privacy?** Sleep data stays on the device. The public link gets only open times. Confirm this matches the built app.
 - **Who pays?** Freelancers with several clients, later remote teams.

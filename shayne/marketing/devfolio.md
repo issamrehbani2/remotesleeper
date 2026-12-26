@@ -19,7 +19,7 @@ Remote Sleeper connects to Google Calendar and gives clients a booking link show
 In a study of 60,977 adults, [regular sleep timing predicted mortality better than sleep length](https://pubmed.ncbi.nlm.nih.gov/37995126/). This is a link, not proof of cause. Calls at random hours break regularity, and Remote Sleeper is built to protect sleep from them.
 
 **What's different**
-Booking links and sleep-aware schedulers tend to assume a regular pattern. Remote workers get irregular calls from random time zones, so our open times change after a short night or a run of late calls.
+Some schedulers protect your best working hours. Remote Sleeper is most useful when there is a big time gap between you and your clients, because their working day is your night. We protect your night across time zones.
 
 **Privacy**
 Your sleep data stays on your device. The public link receives only open time slots.
