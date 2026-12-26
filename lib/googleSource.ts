@@ -1,5 +1,6 @@
 // Reads and writes the user's primary Google Calendar. Blocks carry the same
 // private labels this app has always used, so older events are recognized.
+import { inParallel } from "./inParallel";
 import type { Block, CalendarData, PlannerEvent, Source } from "./sleepPlanner";
 import { dateKey, wallTime } from "./sleepPlanner";
 
@@ -100,7 +101,7 @@ export function toBusy(item: GoogleEvent, zone: string): { start: number; end: n
 }
 
 export function googleSource(accessToken: string, zone: string, onSignedOut: () => void): Source {
-  async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  async function request<T>(path: string, options: RequestInit = {}, attempt = 1): Promise<T> {
     let response: Response;
     try {
       response = await fetch(`${API}${path}`, {
@@ -119,6 +120,12 @@ export function googleSource(accessToken: string, zone: string, onSignedOut: () 
     }
     if (response.status === 204) return null as T;
     const body = await response.json().catch(() => null);
+    // Google turns a request away when too many arrive together. It did nothing, so ask again.
+    const tooFast = response.status === 429 || /rateLimitExceeded/i.test(body?.error?.errors?.[0]?.reason ?? "");
+    if (tooFast && attempt < 4) {
+      await new Promise((resolve) => setTimeout(resolve, attempt * 1000));
+      return request<T>(path, options, attempt + 1);
+    }
     if (!response.ok) {
       throw new CalendarError(
         body?.error?.message ?? `Google Calendar returned an error (${response.status}).`,
@@ -152,19 +159,21 @@ export function googleSource(accessToken: string, zone: string, onSignedOut: () 
 
   const present = <T,>(value: T | null): value is T => value !== null;
 
-  async function inOrder(tasks: (() => Promise<unknown>)[]) {
+  async function saveAll(tasks: (() => Promise<unknown>)[]) {
     let done = 0;
-    for (const task of tasks) {
-      try {
-        await task();
-      } catch (error) {
-        const detail = error instanceof Error ? error.message : "The request failed.";
-        throw new CalendarError(
-          `Saved ${done} of ${tasks.length} changes, then stopped. ${detail}`,
-          error instanceof CalendarError ? error.status : 0,
-        );
-      }
-      done += 1;
+    try {
+      await inParallel(
+        tasks.map((task) => async () => {
+          await task();
+          done += 1;
+        }),
+      );
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "The request failed.";
+      throw new CalendarError(
+        `Saved ${done} of ${tasks.length} changes, then stopped. ${detail}`,
+        error instanceof CalendarError ? error.status : 0,
+      );
     }
   }
 
@@ -236,7 +245,7 @@ export function googleSource(accessToken: string, zone: string, onSignedOut: () 
       for (const block of [...existing.values(), ...extra]) {
         if (block.id) tasks.push(() => remove(block.id!));
       }
-      await inOrder(tasks);
+      await saveAll(tasks);
     },
 
     async move(eventId, start, end) {
@@ -271,7 +280,7 @@ export function googleSource(accessToken: string, zone: string, onSignedOut: () 
         .map((item) => toBlock(item, zone))
         .filter(present)
         .filter((block) => block.end > now && block.id);
-      await inOrder(mine.map((block) => () => remove(block.id!)));
+      await saveAll(mine.map((block) => () => remove(block.id!)));
       return mine.length;
     },
   };

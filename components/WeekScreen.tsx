@@ -2,15 +2,21 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  MINIMUM_HOURS,
   advise,
   blockId,
+  dateKey,
+  dayLabel,
+  hoursLabel,
   desiredBlocks,
   freeSlots,
   isProtected,
   nightKeys,
   placementProblem,
   planWeek,
+  timeLabel,
   tonight,
+  wallTime,
   type AdviceAction,
   type Block,
   type CalendarData,
@@ -23,9 +29,12 @@ import {
   type Source,
   type Times,
 } from "../lib/sleepPlanner";
-import BookingLink, { hasBookingLink } from "./BookingLink";
-import SleepCalendar, { type CalendarHandle } from "./SleepCalendar";
-import SleepPanel from "./SleepPanel";
+import { inParallel } from "../lib/inParallel";
+import BookingLink, { OpenTimes, hasBookingLink } from "./BookingLink";
+import EventDialog, { type OpenEvent } from "./EventDialog";
+import Popover from "./Popover";
+import SleepCalendar, { eventClass, nightClass, openBlock, openEvent, pill } from "./SleepCalendar";
+import { CheckInCard, MoreCard, NightCard, SuggestionCard } from "./SleepCards";
 
 const REFRESH_MS = 10_000;
 
@@ -38,9 +47,15 @@ type WeekScreenProps = {
   onStateChange?: (state: PlanState) => void;
   onEdit?: () => void;
   onReset?: () => void;
-  /** Shown above the calendar, for example when the sign-in has expired. */
+  /** Shown at the top, for example when the sign-in has expired. */
   banner?: React.ReactNode;
 };
+
+/** The pop-up on screen, and what it points at. */
+type Open =
+  | { kind: "suggestion"; id: string; event?: string; night?: string; quick?: boolean }
+  | { kind: "night"; night: string }
+  | { kind: "checkin" | "booking" | "more" };
 
 /** Writes the blocks for every protected night. */
 async function syncBlocks(source: Source, state: PlanState) {
@@ -70,9 +85,12 @@ export default function WeekScreen({
   const [state, setState] = useState(initialState);
   const [data, setData] = useState<CalendarData | null>(null);
   const [extra, setExtra] = useState<PlannerEvent[]>([]);
-  const [openId, setOpenId] = useState<string>();
-  /** A night picked in the panel that has nothing to decide. */
-  const [pickedNight, setPickedNight] = useState<string>();
+  /** Undefined until the user opens or closes something. Then the first suggestion shows itself. */
+  const [open, setOpen] = useState<Open | null>();
+  const [goTo, setGoTo] = useState<{ day: string }>();
+  /** An event whose details were opened from a pop-up. */
+  const [editing, setEditing] = useState<OpenEvent | null>(null);
+  const closeEditing = useCallback(() => setEditing(null), []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -82,7 +100,6 @@ export default function WeekScreen({
   const rangeRef = useRef<{ from: number; to: number } | null>(null);
   const turnRef = useRef(0);
   const draggingRef = useRef(false);
-  const calendarRef = useRef<CalendarHandle>(null);
 
   const fail = useCallback((problem: unknown) => {
     setError(problem instanceof Error ? problem.message : "Something went wrong. Please try again.");
@@ -155,32 +172,103 @@ export default function WeekScreen({
     [state, data, source],
   );
 
-  const slots = useMemo(
-    () => (data?.busy ? freeSlots({ busy: data.busy, events: data.events, state, now: data.now }) : null),
-    [data, state],
+  // The example week has no all-day events, so its meetings are all there is.
+  const slots = useMemo(() => {
+    const taken = data?.busy ?? (source.sample ? data?.events : undefined);
+    return data && taken ? freeSlots({ busy: taken, events: data.events, state, now: data.now }) : null;
+  }, [data, state, source]);
+
+  const [phone] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches);
+
+  // A sheet would cover a phone's calendar, so there the first suggestion waits to be opened.
+  const first = advice?.decisions[0];
+  const popup: Open | null = open !== undefined ? open : first && !phone ? { kind: "suggestion", id: first.id } : null;
+  const decision = popup?.kind === "suggestion" ? advice?.decisions.find((item) => item.id === popup.id) : undefined;
+
+  const attention = useMemo(() => decision?.preview?.fix ?? [], [decision]);
+  const flagged = useMemo(() => advice?.decisions.flatMap((item) => item.preview?.fix ?? []) ?? [], [advice]);
+  const asking = useMemo(
+    () => [
+      ...(advice?.decisions.flatMap((item) => item.focus ?? []) ?? []),
+      // One button is enough for a suggestion about the whole week.
+      ...(advice?.decisions.find((item) => item.id === "start")?.preview?.sleep.slice(0, 1).map((night) => night.key) ?? []),
+    ],
+    [advice],
   );
 
-  // The one the user opened, or else the first. It is drawn in the calendar.
-  const decision = advice?.decisions.find((item) => item.id === openId) ?? advice?.decisions[0];
-
-  // Everything in the way of sleep, not only what the open decision is about.
-  const attention = useMemo(() => advice?.decisions.flatMap((item) => item.preview?.fix ?? []) ?? [], [advice]);
-
-  // What the panel is pointing at: the open decision's events, and that night's sleep.
-  const pointed = useMemo(() => {
-    return { events: pickedNight ? [] : (decision?.preview?.fix ?? []), night: pickedNight ?? decision?.focus };
-  }, [pickedNight, decision]);
+  // The one-tap way in from the calendar, where the night has no saved sleep to hold it.
+  const offer = ["checkin", "start", "outdated"]
+    .map((id) => advice?.decisions.find((item) => item.id === id)?.preview?.sleep[0])
+    .find((night) => night && !data?.blocks.some((block) => block.type === "sleep" && block.nightDate === night.key));
+  const offerLabel = advice?.nights.some((item) => item.short) ? "Fix this" : "See suggestion";
 
   // The option being pointed at, acted out in the calendar.
   const [trying, setTrying] = useState<Preview>();
-  const [touch] = useState(() => typeof window !== "undefined" && window.matchMedia("(hover: none)").matches);
 
-  function openDecision(id: string) {
-    setCopied(false);
-    setPickedNight(undefined);
-    setTrying(undefined);
-    setOpenId(id);
+  // A change that costs sleep asks for a decision by itself. That covers a new invite, a
+  // meeting that was moved or added, and the knock-on effect of the last choice.
+  const changed = advice?.decisions.filter((item) => item.id !== "start" && item.id !== "checkin") ?? [];
+  const mark = (item: (typeof changed)[number]) => `${item.id}|${item.title}`;
+  const [seen, setSeen] = useState<string[]>();
+  // Waits for a save to finish, and doesn't push aside something already being read.
+  if (advice && !busy && (seen === undefined || popup === null || (popup.kind === "suggestion" && !decision))) {
+    const marks = changed.map(mark);
+    if (marks.join() !== seen?.join()) {
+      setSeen(marks);
+      // Whatever was there on arrival is not news.
+      const news = seen && changed.find((item) => !seen.includes(mark(item)));
+      if (news) {
+        const day = news.focus ?? news.preview?.sleep[0]?.key;
+        if (day) setGoTo({ day });
+        setCopied(false);
+        setTrying(undefined);
+        setOpen({ kind: "suggestion", id: news.id, quick: true });
+      }
+    }
   }
+
+  const [touch] = useState(() => typeof window !== "undefined" && window.matchMedia("(hover: none)").matches);
+  // Until then only the meetings in question are marked. A finger can't point, so on a
+  // touch screen the sleep plays once as the suggestion opens.
+  const marked = useMemo(
+    () => decision?.preview && { ...decision.preview, sleep: touch ? decision.preview.sleep : [] },
+    [decision, touch],
+  );
+
+  function show(next: Open | null) {
+    setCopied(false);
+    setTrying(undefined);
+    // An old message would sit on top of what was just opened.
+    if (next) setNotice("");
+    setOpen(next);
+  }
+
+  /** The night a suggestion is about. For the whole week, the first one. */
+  const nightOf = (id: string) => {
+    const about = advice?.decisions.find((item) => item.id === id);
+    return about?.focus ?? about?.preview?.sleep[0]?.key;
+  };
+
+  function openSuggestion(id: string) {
+    const day = nightOf(id);
+    if (day) setGoTo({ day });
+    show({ kind: "suggestion", id });
+  }
+
+  function openNight(key: string) {
+    const about =
+      advice!.decisions.find((item) => item.focus === key) ??
+      advice!.decisions.find((item) => ["start", "outdated"].includes(item.id) && item.preview?.sleep.some((night) => night.key === key));
+    show(about ? { kind: "suggestion", id: about.id, night: key } : { kind: "night", night: key });
+  }
+
+  function openPlannedEvent(id: string) {
+    const about = advice!.decisions.find((item) => item.preview?.fix.includes(id));
+    if (about) show({ kind: "suggestion", id: about.id, event: id });
+    return about !== undefined;
+  }
+
+  const toggle = (kind: "checkin" | "booking" | "more") => show(popup?.kind === kind ? null : { kind });
 
   function save(next: PlanState) {
     setState(next);
@@ -213,7 +301,7 @@ export default function WeekScreen({
     return failed;
   }
 
-  // Sleep blocks aren't touched here. If a change affects them, the panel offers an update.
+  // Sleep blocks aren't touched here. If a change affects them, there will be a suggestion to update.
   function saveEvent(change: EventChange) {
     const before = events.find((event) => event.id === change.id);
     return run(async () => {
@@ -261,13 +349,12 @@ export default function WeekScreen({
         moves: alone ? [{ id: block.id!, ...times, from: { start: block.start, end: block.end } }] : [],
         placed: state.placed ?? {},
       });
-      setNotice(times ? "Block moved." : "Back to the suggested time.");
+      setNotice(times ? "New time saved." : "Back to the suggested time.");
     });
   }
 
   function handleAction(action: AdviceAction) {
     setCopied(false);
-    setPickedNight(undefined);
     setTrying(undefined);
     if (action.do === "open") {
       window.open(action.url, "_blank", "noopener,noreferrer");
@@ -282,10 +369,15 @@ export default function WeekScreen({
     }
     if (action.do === "dismiss") {
       save({ ...state, dismissed: { ...state.dismissed, [action.key!]: true } });
+      setOpen(null);
       return;
     }
 
+    // The calendar shows the result, so get out of its way.
+    setOpen(null);
     void run(async () => {
+      // The undo on offer belongs to an earlier change.
+      setUndo(null);
       let next: PlanState = { ...state };
       if (action.window !== undefined) {
         // A new bedtime for the week replaces nights that were moved by hand.
@@ -299,7 +391,13 @@ export default function WeekScreen({
         // Without a plan, this protects tonight alone. A partial plan just gains tonight.
         if (state.window === null) next.only = [action.night!];
         else if (state.only) next.only = [...new Set([...state.only, action.night!])];
+        // The new time replaces one set by hand, or the calendar would keep the old one.
+        next.placed = { ...next.placed };
+        delete next.placed[`${action.night}:sleep`];
+        delete next.placed[`${action.night}:wind-down`];
       }
+      // Settles the morning's question too.
+      if (action.key) next.dismissed = { ...next.dismissed, [action.key]: true };
       if (action.do === "release") {
         next.placed = { ...next.placed };
         delete next.placed[`${action.night}:sleep`];
@@ -314,33 +412,46 @@ export default function WeekScreen({
       if (action.do === "move") {
         const moves = action.groups!.flatMap((group) => group.moves);
         const moved: Move[] = [];
-        setUndo(null);
-        for (const move of moves) {
-          await source.move(move.id, move.start, move.end);
-          moved.push(move);
-          setUndo({ moves: [...moved] });
-        }
+        await inParallel(
+          moves.map((move) => async () => {
+            await source.move(move.id, move.start, move.end);
+            moved.push(move);
+            setUndo({ moves: [...moved] });
+          }),
+        );
         setNotice(moves.length === 1 ? "Event moved." : `${moves.length} events moved.`);
       }
       save(next);
       await syncBlocks(source, next);
+      if (action.do === "move") setNotice(`${action.groups!.flatMap((group) => group.moves).length === 1 ? "Event moved" : "Events moved"}, and your sleep is saved.`);
+      if (action.do === "tonight") {
+        const [saved] = action.preview!.sleep;
+        const length = (saved.end - saved.start) / 3_600_000;
+        const short = length < MINIMUM_HOURS ? ` It is still only ${hoursLabel(length)} hours.` : "";
+        setNotice(`Done. Tonight is saved: ${timeLabel(saved.start, zone)} to ${timeLabel(saved.end, zone)}.${short}`);
+      }
+      if (["protect", "release"].includes(action.do)) setNotice("Done. Your sleep is in your calendar.");
+      if (action.do === "nap") setNotice("Done. Your nap is in your calendar.");
+      if (action.do === "accept") setNotice("Invite accepted.");
     });
   }
 
-  // Kept in this browser. It only changes what the panel says and which times are offered.
-  function checkIn(hours: number | null) {
+  // Kept in this browser. It only changes the suggestions and which times are offered.
+  function checkIn(hours: number) {
     const date = tonight(data!.now, zone);
     const dismissed = { ...state.dismissed };
     delete dismissed[`checkin:${date}`];
-    setOpenId(hours === null ? undefined : "checkin");
-    setPickedNight(undefined);
-    save({ ...state, dismissed, checkIn: hours === null ? undefined : { date, hours } });
+    save({ ...state, dismissed, checkIn: { date, hours } });
+    const short = hours < MINIMUM_HOURS;
+    if (short) setGoTo({ day: date });
+    show(short ? { kind: "suggestion", id: "checkin" } : null);
+    if (!short) setNotice("Saved. That's a full night.");
   }
 
   function handleUndo() {
     if (!undo) return;
     void run(async () => {
-      for (const move of undo.moves) await source.move(move.id, move.from.start, move.from.end);
+      await inParallel(undo.moves.map((move) => () => source.move(move.id, move.from.start, move.from.end)));
       const next = undo.placed ? { ...state, placed: undo.placed } : state;
       await syncBlocks(source, next);
       save(next);
@@ -350,6 +461,7 @@ export default function WeekScreen({
   }
 
   function handleRemove() {
+    setOpen(null);
     void run(async () => {
       const count = await source.remove();
       setUndo(null);
@@ -360,28 +472,111 @@ export default function WeekScreen({
 
   if (!data || !advice) {
     return (
-      <main className="flex min-h-[100svh] flex-col items-center justify-center gap-4 bg-[#080f1d] px-5 text-center text-sm text-[#a9b5ca]">
+      <main className="flex min-h-[100svh] flex-col items-center justify-center gap-4 bg-[#340C14] px-5 text-center font-[family-name:var(--font-source-sans)] text-xl text-[#EBD9DC]">
         {banner}
         <p role={error ? "alert" : "status"}>{error || "Reading your calendar…"}</p>
       </main>
     );
   }
 
+  // While saving, the cover over the page says so.
+  const message = busy ? "" : error || notice;
+  const today = tonight(data.now, zone);
+  const slept = state.checkIn?.date === today ? state.checkIn.hours : undefined;
+  const blockOf = (key: string) => data.blocks.find((block) => block.type === "sleep" && block.nightDate === key);
+
+  // The clicked meeting or night, or else whatever the suggestion is about.
+  const aboutEvent = popup?.kind === "suggestion" ? (popup.event ?? (/^(invite|late|clash):/.test(popup.id) && !popup.night ? attention[0] : undefined)) : undefined;
+  const aboutNight = popup?.kind === "night" ? popup.night : popup?.kind === "suggestion" ? (popup.night ?? nightOf(popup.id)) : undefined;
+  const clicked = popup?.kind === "suggestion" && popup.event ? events.find((event) => event.id === popup.event) : undefined;
+  const night = popup?.kind === "night" ? advice.nights.find((item) => item.key === popup.night) : undefined;
+
+  function findAnchor() {
+    // A night past midnight has two parts. Point at the bigger one.
+    const biggest = (name: string) =>
+      [...document.getElementsByClassName(name)].sort((a, b) => b.getBoundingClientRect().height - a.getBoundingClientRect().height)[0];
+    // With no sleep saved for that night yet, point at the meeting in the way.
+    return (
+      (aboutEvent && biggest(eventClass(aboutEvent))) ||
+      (aboutNight && biggest(nightClass(aboutNight))) ||
+      (attention[0] && biggest(eventClass(attention[0]))) ||
+      null
+    );
+  }
+
+  const tool = (kind: "checkin" | "booking" | "more", label: string) => (
+    <button
+      type="button"
+      id={`tool-${kind}`}
+      aria-expanded={popup?.kind === kind}
+      onClick={() => toggle(kind)}
+      className={`${pill} ${popup?.kind === kind ? "bg-[#340C14] !text-white hover:!bg-[#340C14]" : ""}`}
+    >
+      {label}
+    </button>
+  );
+  const toolPopover = (kind: "checkin" | "booking" | "more", label: string, children: React.ReactNode) => (
+    <Popover
+      label={label}
+      anchor={() => document.getElementById(`tool-${kind}`)}
+      below
+      takeFocus
+      hidden={popup?.kind !== kind}
+      onClose={() => show(null)}
+    >
+      {children}
+    </Popover>
+  );
+
   return (
-    <main>
+    <main className="flex h-[100svh] flex-col bg-[#340C14] max-md:pb-[var(--sheet,0px)] font-[family-name:var(--font-source-sans)] text-[18px] leading-snug text-white">
+      <header className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
+        <p className="flex items-center gap-2.5 font-[family-name:var(--font-outfit)] text-[20px] font-extrabold tracking-[-0.02em]">
+          <span aria-hidden="true" className="h-5 w-5 rounded-full bg-[linear-gradient(115deg,#FFC44D_50%,#6A3742_50%)]" />
+          Remote Sleeper
+        </p>
+        <div aria-live="polite" className="min-w-0 max-md:order-last max-md:w-full md:border-l-2 md:border-[#6A3742] md:pl-6">
+          <h1 className="font-bold">{advice.status.title}</h1>
+          <p className="text-[16px] text-[#EBD9DC]">{advice.status.detail}</p>
+        </div>
+        {first && !decision && (
+          <button
+            type="button"
+            onClick={() => openSuggestion(first.id)}
+            className="min-h-11 rounded-full bg-[#FFC44D] px-5 font-bold text-[#1D060B] hover:bg-white focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-white max-md:order-last max-md:w-full"
+          >
+            {advice.decisions.length === 1 ? "See our suggestion" : `See ${advice.decisions.length} suggestions`}
+          </button>
+        )}
+        {source.sample && (
+          <p className="ml-auto flex items-center gap-3 text-[16px]">
+            <span className="text-[#EBD9DC] max-md:hidden">Example week, not your data</span>
+            <button
+              type="button"
+              onClick={onReset}
+              className="min-h-10 font-bold underline decoration-[#8A5560] decoration-2 underline-offset-4 hover:decoration-[#FFC44D] focus-visible:outline-3 focus-visible:outline-[#FFC44D]"
+            >
+              Start over
+            </button>
+          </p>
+        )}
+      </header>
+      {banner && <div className="px-4 pb-3">{banner}</div>}
+
       <SleepCalendar
-        ref={calendarRef}
         events={events}
         blocks={data.blocks}
-        preview={trying ?? decision?.preview}
+        nights={advice.nights}
+        asking={asking}
+        offer={offer && !decision ? { ...offer, label: offerLabel } : undefined}
+        flagged={flagged}
+        openNight={aboutNight}
+        preview={trying ?? marked}
         attention={attention}
-        pointed={pointed}
-        play={trying ? "hover" : touch && !pickedNight ? "touch" : undefined}
-        onPick={(id) => {
-          const about = advice.decisions.find((item) => item.preview?.fix.includes(id));
-          if (about) openDecision(about.id);
-        }}
-        zone={state.settings.zone}
+        play={trying ? "hover" : touch && decision ? "touch" : undefined}
+        onPick={openPlannedEvent}
+        onPickNight={openNight}
+        zone={zone}
         now={data.now}
         googleLink={!source.sample}
         onRangeChange={showRange}
@@ -392,50 +587,164 @@ export default function WeekScreen({
         // Without a plan there is no suggested time to go back to.
         placed={state.window === null ? undefined : state.placed}
         onMoveBlock={moveBlock}
-        banner={banner}
-      >
-        <SleepPanel
-          advice={advice}
-          openId={decision?.id}
-          focus={pickedNight ?? decision?.focus}
-          onOpen={(id) => {
-            openDecision(id);
-            const night = advice.nights.find((one) => one.key === advice.decisions.find((item) => item.id === id)?.focus);
-            if (night) calendarRef.current?.show(night.key, night.start);
-          }}
-          events={data.events.filter((event) => attention.includes(event.id))}
-          slept={state.checkIn?.date === tonight(data.now, zone) ? state.checkIn.hours : undefined}
-          onCheckIn={checkIn}
-          blocks={data.blocks}
-          now={data.now}
-          bedtime={state.window}
-          onNight={(night) => {
-            const about = advice.decisions.find((item) => item.focus === night.key);
-            if (about) openDecision(about.id);
-            else setPickedNight(night.key);
-            calendarRef.current?.show(night.key, night.start, true);
-          }}
-          onEditItem={(item) => {
-            const about = "event" in item && advice.decisions.find((one) => one.preview?.fix.includes(item.event.id));
-            if (about) openDecision(about.id);
-            calendarRef.current?.open(item);
-          }}
-          onMoveBlock={moveBlock}
-          zone={state.settings.zone}
-          sample={source.sample}
+        goTo={goTo}
+        sheet={popup !== null}
+        tools={
+          <>
+            {advice.tonight && (
+              <button
+                type="button"
+                onClick={() => {
+                  setGoTo({ day: today });
+                  show({ kind: "night", night: today });
+                }}
+                className={pill}
+              >
+                Tonight: {timeLabel(advice.tonight.start, zone)} – {timeLabel(advice.tonight.end, zone)}
+              </button>
+            )}
+            {tool("checkin", slept === undefined ? "Log last night" : `Last night: ${hoursLabel(slept)} h`)}
+            {slots && tool("booking", "Let clients book")}
+            {tool("more", "More")}
+          </>
+        }
+      />
+
+      {(decision || night) && (
+        <Popover
+          // Another subject is another pop-up, so the focus follows.
+          key={decision?.id ?? night?.key}
+          label={decision ? "Suggestion" : "Your night"}
+          anchor={findAnchor}
+          // Appearing by itself, it mustn't take the keyboard from what is being typed.
+          takeFocus={open !== undefined && !(popup?.kind === "suggestion" && popup.quick)}
+          onClose={() => show(null)}
+        >
+          {decision ? (
+            <SuggestionCard
+              decision={decision}
+              advice={advice}
+              zone={zone}
+              busy={busy}
+              copied={copied}
+              onAction={handleAction}
+              onPreview={setTrying}
+              onOpen={openSuggestion}
+              onEditEvent={clicked && (() => setEditing(openEvent(clicked)))}
+              onDetails={popup?.kind === "suggestion" && popup.quick ? () => show({ ...popup, quick: false }) : undefined}
+            />
+          ) : (
+            <NightCard
+              name={night!.key === today ? "Tonight" : `${dayLabel(wallTime(night!.key, 720, zone), zone)} night`}
+              night={night!}
+              tonight={night!.key === today ? advice.tonight : null}
+              nap={advice.around.find((item) => item.id === `nap:${night!.key}`)}
+              zone={zone}
+              now={data.now}
+              onEdit={
+                (blockOf(night!.key)?.start ?? 0) > data.now
+                  ? () => setEditing(openBlock(blockOf(night!.key)!, data.now, state.placed))
+                  : undefined
+              }
+            />
+          )}
+        </Popover>
+      )}
+      {toolPopover("checkin", "Last night", <CheckInCard slept={slept} busy={busy} onCheckIn={checkIn} />)}
+      {/* Stays mounted while closed, as it keeps the online times up to date. */}
+      {slots && toolPopover(
+        "booking",
+        "Let clients book", 
+        // The example must never touch a real link saved in this browser.
+        source.sample ? (
+          <>
+            <OpenTimes slots={slots} zone={zone} now={data.now} slept={slept} />
+            <p className="mt-3 text-[16px] text-[#C9AEB3]">This is an example week, so there is no link to send.</p>
+          </>
+        ) : (
+          <BookingLink slots={slots} zone={zone} now={data.now} slept={slept} busy={busy} />
+        ),
+      )}
+      {toolPopover(
+        "more",
+        "More",
+        <MoreCard
+          googleUrl={source.sample ? undefined : "https://calendar.google.com/calendar/r/week"}
           busy={busy}
-          notice={notice}
-          error={error}
-          copied={copied}
-          onAction={handleAction}
-          onPreview={setTrying}
-          onUndo={undo ? handleUndo : undefined}
-          onRemove={handleRemove}
-          onEdit={onEdit}
-          onReset={onReset}
-          booking={slots && <BookingLink slots={slots} busy={busy} />}
-        />
-      </SleepCalendar>
+          onEdit={source.sample ? undefined : onEdit}
+          onRemove={source.sample ? undefined : handleRemove}
+        />,
+      )}
+
+      {editing && (
+        <div className="font-[family-name:var(--font-roboto)] text-base text-[#1f1f1f]">
+          <EventDialog
+            event={editing}
+            zone={zone}
+            busy={busy}
+            emailsGuests={!source.sample}
+            onSave={async (change) => {
+              if (!editing.block) return saveEvent(change);
+              const problem = await moveBlock(editing.block, change.times!);
+              if (problem) return problem;
+              // Show the new time in the calendar, with nothing on top of it.
+              show(null);
+              setGoTo({ day: dateKey(change.times!.start, zone) });
+              return null;
+            }}
+            onDelete={deleteEvent}
+            onReset={editing.block && editing.placed ? () => moveBlock(editing.block!, null) : undefined}
+            onClose={closeEditing}
+          />
+        </div>
+      )}
+
+      {/* A modal dialog, so nothing can be clicked or typed into until the calendar is up to date. */}
+      {busy && (
+        <dialog
+          ref={(box) => {
+            if (box && !box.open) box.showModal();
+          }}
+          onCancel={(event) => event.preventDefault()}
+          aria-label="Saving"
+          className="saving fixed inset-0 m-0 flex h-full max-h-none w-full max-w-none items-center justify-center bg-[#1D060B]/55 outline-none backdrop:bg-transparent"
+        >
+          <p role="status" className="flex items-center gap-4 rounded-2xl bg-white px-7 py-5 text-xl font-bold text-[#1D060B] shadow-2xl">
+            <span aria-hidden="true" className="h-7 w-7 rounded-full border-4 border-[#EBD9DC] border-t-[#340C14] motion-safe:animate-spin" />
+            Saving to your calendar…
+          </p>
+        </dialog>
+      )}
+
+      {/* The one place that says how a change went, whatever is open. */}
+      <div className={`pointer-events-none fixed inset-x-0 bottom-4 z-40 flex justify-center px-4 ${popup ? "max-md:top-3 max-md:bottom-auto" : ""}`}>
+        {message && (
+          <div
+            role={error ? "alert" : "status"}
+            className={`pointer-events-auto flex items-center gap-4 rounded-2xl px-5 py-2 text-[17px] shadow-2xl ${error ? "bg-[#FFD9CE] text-[#5C1505]" : "bg-white text-[#1D060B]"}`}
+          >
+            <span className="py-2">{message}</span>
+            {!busy && undo && (
+              <button type="button" onClick={handleUndo} className="min-h-11 font-bold underline underline-offset-4">
+                {!undo.placed && undo.moves.length > 0 ? (undo.moves.length === 1 ? "Move it back" : "Move them back") : "Undo"}
+              </button>
+            )}
+            {!busy && (
+              <button
+                type="button"
+                aria-label="Close message"
+                onClick={() => {
+                  setError("");
+                  setNotice("");
+                }}
+                className="min-h-11 px-1 text-xl leading-none"
+              >
+                ×
+              </button>
+            )}
+          </div>
+        )}
+      </div>
     </main>
   );
 }

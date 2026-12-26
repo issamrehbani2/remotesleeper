@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { cleanName, isEmail, isLinkId, isLinkKey } from "../lib/bookingLink";
+import { MINIMUM_HOURS, dateKey, dayLabel, hoursLabel, timeLabel } from "../lib/sleepPlanner";
+import { SLOT_MS, cleanName, isEmail, isLinkId, isLinkKey } from "../lib/bookingLink";
 
 const STORAGE_KEY = "rs-host";
 // Even when nothing changes, say now and then that the times are current.
@@ -44,16 +45,68 @@ function writeHost(host: Host) {
 export const hasBookingLink = () => Boolean(readHost()?.id);
 
 const linkStyle =
-  "min-h-9 text-sm font-medium text-[#a8c7fa] hover:underline focus-visible:outline-2 focus-visible:outline-[#a8c7fa]";
-const inputStyle = "mt-1 block min-h-10 w-full rounded-lg border border-[#7f8fae] bg-transparent px-3 text-sm";
+  "min-h-11 font-bold underline decoration-[#8A5560] decoration-2 underline-offset-4 hover:decoration-[#FFC44D] focus-visible:outline-3 focus-visible:outline-[#FFC44D]";
+const inputStyle = "mt-1 block min-h-12 w-full rounded-[10px] bg-white px-3 text-[#340C14] [color-scheme:light]";
 
-type BookingLinkProps = {
+type OpenTimesProps = {
   /** Free start times, recalculated each time the calendar is read. */
   slots: number[];
-  busy: boolean;
+  zone: string;
+  now: number;
+  /** Hours slept last night, if they said. A short night closes today earlier. */
+  slept?: number;
 };
 
-export default function BookingLink({ slots, busy }: BookingLinkProps) {
+/** What the link is for, and the times clients can pick, as "5pm – 8pm" for each day. */
+export function OpenTimes({ slots, zone, now, slept }: OpenTimesProps) {
+  const today = dateKey(now, zone);
+  const days = new Map<string, { start: number; end: number }[]>();
+  for (const start of slots) {
+    const key = dateKey(start, zone);
+    const ranges = days.get(key) ?? [];
+    const last = ranges.at(-1);
+    if (last?.end === start) last.end = start + SLOT_MS;
+    else ranges.push({ start, end: start + SLOT_MS });
+    days.set(key, ranges);
+  }
+
+  return (
+    <>
+      <h2 className="pr-10 font-[family-name:var(--font-outfit)] text-2xl leading-tight font-extrabold tracking-[-0.02em]">
+        Let clients book you
+      </h2>
+      <p className="mt-1.5 text-[#EBD9DC]">
+        Send clients one link. They pick a time that suits them, and your sleep is never on offer.
+      </p>
+      <div className="mt-4 rounded-[14px] bg-[#1D060B] px-4 py-3">
+        <h3 className="text-[15px] text-[#C9AEB3]">Times they can pick, in your time</h3>
+        {days.size === 0 && <p className="mt-1">Nothing open in the next 3 days.</p>}
+        <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-5 gap-y-1.5">
+          {[...days].map(([key, ranges]) => (
+            <div key={key} className="contents">
+              <dt className="font-bold">{key === today ? "Today" : dayLabel(ranges[0].start, zone)}</dt>
+              <dd>
+                {ranges.map((range) => (
+                  <span key={range.start} className="mr-3 inline-block whitespace-nowrap">
+                    {timeLabel(range.start, zone)} – {timeLabel(range.end, zone)}
+                  </span>
+                ))}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        {slept !== undefined && slept < MINIMUM_HOURS && days.has(today) && (
+          <p className="mt-2 text-[15px] text-[#FFC44D]">Today closes 2 hours earlier, because you slept {hoursLabel(slept)} hours.</p>
+        )}
+      </div>
+    </>
+  );
+}
+
+type BookingLinkProps = OpenTimesProps & { busy: boolean };
+
+export default function BookingLink({ busy, ...times }: BookingLinkProps) {
+  const { slots } = times;
   const [host, setHost] = useState<Host | null>(readHost);
   const [asking, setAsking] = useState(false);
   const [message, setMessage] = useState("");
@@ -123,10 +176,15 @@ export default function BookingLink({ slots, busy }: BookingLinkProps) {
   }
 
   return (
-    <section aria-label="Booking link" className="border-t border-white/15 pt-3">
+    <section aria-label="Booking link" >
+      {!asking && (
+        <div className="mb-4">
+          <OpenTimes {...times} />
+        </div>
+      )}
       {asking ? (
-        <form onSubmit={handleSubmit} className="flex flex-col gap-3 text-sm">
-          <p className="leading-5">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+          <p className="pr-8 text-[16px]">
             Clients who open your link will see your name and email. Both are saved online with your free times, so the
             link stays up to date. Your meetings and sleep times are not.
           </p>
@@ -141,7 +199,7 @@ export default function BookingLink({ slots, busy }: BookingLinkProps) {
           <button
             type="submit"
             disabled={busy}
-            className="min-h-10 rounded-full bg-[#a8c7fa] px-4 font-medium text-[#062e6f] hover:bg-[#c2d7fc] disabled:opacity-50"
+            className="min-h-12 rounded-full bg-[#FFC44D] px-4 font-bold text-[#1D060B] hover:bg-white disabled:opacity-50"
           >
             Save and copy link
           </button>
@@ -160,22 +218,27 @@ export default function BookingLink({ slots, busy }: BookingLinkProps) {
               if (host?.id) void copy(host);
               else setAsking(true);
             }}
-            className="block min-h-10 w-full rounded-full border border-[#7f8fae] px-4 py-2 text-sm font-medium text-[#a8c7fa] hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a8c7fa] disabled:opacity-50"
+            className="block min-h-12 w-full rounded-full border-2 border-[#FFC44D] bg-[#FFC44D] px-4 py-2 font-bold text-[#1D060B] hover:border-[#FFD98A] hover:bg-[#FFD98A] focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-[#FFC44D] disabled:opacity-50"
           >
-            Copy booking link
+            {host?.id ? "Copy my link" : "Make my link"}
           </button>
           {host?.id && (
-            <button type="button" onClick={() => setAsking(true)} className={linkStyle}>
-              Change my name or email
-            </button>
+            <p className="mt-1 flex flex-wrap justify-between gap-x-4">
+              <a href={`/book#${host.id}`} target="_blank" rel="noreferrer" className={`${linkStyle} flex items-center`}>
+                See what clients see
+              </a>
+              <button type="button" onClick={() => setAsking(true)} className={linkStyle}>
+                Change my details
+              </button>
+            </p>
           )}
         </>
       )}
-      <p role="status" className="mt-1 text-sm leading-5 text-[#a9b5ca]">
+      <p role="status" className="mt-2 text-[16px] text-[#EBD9DC] empty:hidden">
         {message}
       </p>
       {problem && (
-        <p role="alert" className="mt-1 text-sm leading-5 text-[#f2b8b5]">
+        <p role="alert" className="mt-2 text-[16px] text-[#FFA58C]">
           Your booking link couldn&apos;t be updated. We&apos;ll keep trying.
         </p>
       )}

@@ -13,16 +13,18 @@ import type {
   EventDropArg,
   EventInput,
 } from "@fullcalendar/core";
-import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   blockId,
   dateKey,
   dayLabel,
+  hoursLabel,
   minuteOfDay,
   timeLabel,
   wallTime,
   type Block,
   type EventChange,
+  type Night,
   type Placed,
   type PlannerEvent,
   type Preview,
@@ -50,11 +52,13 @@ const COLORS = {
   "wind-down": { backgroundColor: "#616161", borderColor: "#616161", textColor: "#ffffff" },
 };
 
+// Sleep that is too short, or has a meeting in it.
+const SHORT = { backgroundColor: "#b8432a", borderColor: "#b8432a", textColor: "#ffffff" };
+
 // Events the sleep plan suggests changing.
 const FIX = { backgroundColor: "#c5221f", borderColor: "#c5221f", textColor: "#ffffff" };
 
-
-const BLOCK_TITLES = { sleep: "Sleep", nap: "Nap", "wind-down": "To-do list" };
+export const BLOCK_TITLES = { sleep: "Sleep", nap: "Nap", "wind-down": "To-do list" };
 
 // FullCalendar draws in this computer's time zone. Handing it the clock time in
 // the plan's zone, without an offset, shows that zone's times wherever you are.
@@ -197,9 +201,25 @@ const setMotion = (motion: Motion | undefined) => (content: HTMLElement | null) 
   style?.setProperty("--bottom", String(motion?.bottom ?? 0));
 };
 
-function eventContent({ event, timeText, view }: EventContentArg) {
-  const { movesTo, ghostSleep, motion } = event.extendedProps as { movesTo?: string; ghostSleep?: string; motion?: Motion };
-  if (ghostSleep) return <div className="gc-ghost-sleep">{ghostSleep}</div>;
+/** What a sleep block says: how long, when, and whether there is something to do. */
+type SleepText = { title: string; times: string; ask?: string };
+
+function eventContent({ event, timeText, view, isEnd }: EventContentArg) {
+  const { movesTo, sleep, motion } = event.extendedProps as { movesTo?: string; sleep?: SleepText; motion?: Motion };
+  if (sleep && view.type !== "dayGridMonth") {
+    return (
+      <div ref={setMotion(motion)} className="gc-event gc-sleep">
+        <span className="gc-event-title">{sleep.title}</span>
+        <span>{sleep.times}</span>
+        {/* Past midnight a night is drawn in two parts. The morning has the room. */}
+        {sleep.ask && isEnd && (
+          <button type="button" className="gc-ask">
+            {sleep.ask}
+          </button>
+        )}
+      </div>
+    );
+  }
   const short = !event.end || !event.start || event.end.getTime() - event.start.getTime() < 3_600_000;
   // Events under an hour get one line, "Title, 10am", as there's no room for two.
   const oneLine = short || view.type === "dayGridMonth";
@@ -235,30 +255,66 @@ function moveLabel(preview: Preview | undefined, id: string, zone: string) {
 
 const DAY = 24 * HOUR;
 
-/** Lets the side panel open things in the calendar. */
-export type CalendarHandle = {
-  open: (item: { event: PlannerEvent } | { block: Block }) => void;
-  /** Goes to a day, and scrolls to a time on it or after it. `reveal` also brings the calendar on screen. */
-  show: (day: string, ms: number, reveal?: boolean) => void;
-};
+/** A sleep, to-do list or nap block, ready for the dialog. */
+export function openBlock(block: Block, now: number, placed?: Placed): OpenEvent {
+  return {
+    id: blockId(block),
+    block,
+    placed: placed?.[blockId(block)] !== undefined,
+    title: BLOCK_TITLES[block.type],
+    start: block.start,
+    end: block.end,
+    canEdit: block.start > now,
+    repeats: false,
+    guests: 0,
+    link: null,
+    note: block.start > now ? undefined : "This has already started.",
+  };
+}
+
+/** Any other event, ready for the dialog. */
+export function openEvent(event: PlannerEvent): OpenEvent {
+  return {
+    id: event.id,
+    title: event.title,
+    start: event.start,
+    end: event.end,
+    canEdit: event.canEdit,
+    repeats: event.seriesId !== null,
+    guests: event.others.length,
+    link: event.link,
+    note: event.canEdit ? undefined : "Only the organizer can change this event.",
+  };
+}
+
+/** How the pop-ups find what they point at. */
+export const eventClass = (id: string) => `gc-id-${id}`;
+export const nightClass = (key: string) => `gc-night-${key}`;
 
 type SleepCalendarProps = {
-  ref?: React.Ref<CalendarHandle>;
   events: PlannerEvent[];
   blocks: Block[];
+  nights: Night[];
+  /** Nights with a suggestion waiting. */
+  asking: string[];
+  /** A button for a night that has nothing saved yet, so no block to carry one. */
+  offer?: { key: string; start: number; end: number; label: string };
+  /** Events with a suggestion waiting, by id. */
+  flagged: string[];
+  /** The night a pop-up is open on. */
+  openNight?: string;
   /** Changes the sleep plan suggests, drawn over the calendar. */
   preview?: Preview;
-  /** Events in the way of sleep, by id. */
+  /** Events the open suggestion is about, by id. */
   attention: string[];
-  /** What the panel is pointing at: events by id, and the sleep of one night. */
-  pointed: { events: string[]; night?: string };
-  /** Acts the preview out: for as long as an option is pointed at, or a few times on a touch screen. */
+  /** Acts the preview out: once, and held there while an option is pointed at. On a touch screen it goes there and back. */
   play?: "hover" | "touch";
-  /** An event was clicked, so the panel can follow. */
-  onPick: (id: string) => void;
+  /** An event was clicked. True when a suggestion opened for it, instead of the event itself. */
+  onPick: (id: string) => boolean;
+  onPickNight: (key: string) => void;
   zone: string;
   now: number;
-  /** Shows an "Open in Google Calendar" link. Only for a real calendar. */
+  /** A real calendar, where guests get emails. */
   googleLink: boolean;
   /** The days on screen changed: another view, or another date. */
   onRangeChange?: (start: Date, end: Date) => void;
@@ -271,26 +327,32 @@ type SleepCalendarProps = {
   /** Blocks the user has moved, which can go back to the suggested time. */
   placed?: Placed;
   onMoveBlock: (block: Block, times: Times | null) => Promise<string | null>;
-  /** Shown above the grid, for example when the sign-in has expired. */
-  banner?: React.ReactNode;
-  /** The side panel to the right of the grid. */
-  children?: React.ReactNode;
+  /** A day to bring on screen. A new object goes there again. */
+  goTo?: { day: string };
+  /** A phone has a sheet open, so there is no room for the bar at the top. */
+  sheet?: boolean;
+  /** More buttons for the bar at the top. */
+  tools?: React.ReactNode;
 };
 
-const pill =
+export const pill =
   "inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-full border border-[#747775] px-4 text-sm font-medium hover:bg-[#e9eef6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0b57d0]";
 const round =
   "flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xl leading-none hover:bg-[#e9eef6] focus-visible:outline-2 focus-visible:outline-[#0b57d0]";
 
 export default function SleepCalendar({
-  ref,
   events,
   blocks,
+  nights,
+  asking,
+  offer,
+  flagged,
+  openNight,
   preview,
   attention,
-  pointed,
   play,
   onPick,
+  onPickNight,
   zone,
   now,
   googleLink,
@@ -301,13 +363,14 @@ export default function SleepCalendar({
   onDelete,
   placed,
   onMoveBlock,
-  banner,
-  children,
+  goTo,
+  sheet = false,
+  tools,
 }: SleepCalendarProps) {
   const calendarRef = useRef<FullCalendar>(null);
   const gridRef = useRef<HTMLDivElement>(null);
   const [isMobile] = useState(() => window.matchMedia("(max-width: 767px)").matches);
-  const [sidebar, setSidebar] = useState(() => window.matchMedia("(min-width: 1360px)").matches);
+  const [sidebar, setSidebar] = useState(() => false);
   const [title, setTitle] = useState("");
   const [view, setView] = useState(isMobile ? "timeGridDay" : "timeGridWeek");
   const [shown, setShown] = useState<{ start: Date; end: Date } | null>(null);
@@ -318,6 +381,8 @@ export default function SleepCalendar({
   const today = wallClock(now, zone);
   const [jumps, setJumps] = useState(0);
   const skipScroll = useRef(false);
+  /** The press now under way began on a button that has no block around it. */
+  const onOffer = useRef(false);
   const [offset] = useState(
     () =>
       new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "shortOffset" })
@@ -341,10 +406,6 @@ export default function SleepCalendar({
     return () => observer.disconnect();
   }, []);
 
-  // Everything else steps back, but only if there is something here to point at.
-  const spotlight =
-    events.some((event) => pointed.events.includes(event.id)) || blocks.some((block) => block.nightDate === pointed.night);
-
   const calendarEvents = useMemo<EventInput[]>(
     () => [
       ...events
@@ -355,7 +416,9 @@ export default function SleepCalendar({
           start: wallClock(event.start, zone),
           end: wallClock(event.end, zone),
           ...(attention.includes(event.id) ? FIX : COLORS[event.status === "pending" ? "pending" : "meeting"]),
-          classNames: [attention.includes(event.id) ? "gc-fix" : "", spotlight && !pointed.events.includes(event.id) ? "gc-dim" : "",
+          classNames: [
+            eventClass(event.id),
+            attention.includes(event.id) ? "gc-fix" : flagged.includes(event.id) ? "gc-flag" : "",
             play && slideHours(preview, event.id, zone) ? "gc-slide" : "",
           ],
           editable: event.canEdit,
@@ -375,9 +438,24 @@ export default function SleepCalendar({
         start: wallClock(night.start, zone),
         end: wallClock(night.end, zone),
         display: "background",
-        classNames: play && (!preview?.moves.length || blocks.some((block) => block.type === "sleep" && block.nightDate === night.key)) ? ["gc-ghost-bg", "gc-appear"] : ["gc-ghost-bg"],
-        extendedProps: { ghostSleep: `Sleep ${timeLabel(night.start, zone)} – ${timeLabel(night.end, zone)}` },
+        classNames: ["gc-ghost-bg", nightClass(night.key), play ? "gc-appear" : ""],
+        extendedProps: {
+          sleep: {
+            title: "Suggested sleep",
+            times: `${timeLabel(night.start, zone)} – ${timeLabel(night.end, zone)}, ${hoursLabel((night.end - night.start) / HOUR)} hours`,
+          } satisfies SleepText,
+        },
       })),
+      ...(offer && !hidden.sleep && view !== "dayGridMonth"
+        ? [{
+            id: "offer",
+            start: wallClock(offer.start, zone),
+            end: wallClock(offer.end, zone),
+            display: "background",
+            classNames: ["gc-offer"],
+            extendedProps: { night: offer.key, sleep: { title: "", times: "", ask: offer.label } satisfies SleepText },
+          }]
+        : []),
       ...(preview?.nap && !hidden.extra
         ? [{
             id: "preview-nap",
@@ -391,23 +469,37 @@ export default function SleepCalendar({
         : []),
       ...blocks
         .filter((block) => !hidden[block.type === "sleep" ? "sleep" : "extra"])
-        .map((block) => ({
-          id: `${block.type}-${block.nightDate}`,
-          title: BLOCK_TITLES[block.type],
-          start: wallClock(block.start, zone),
-          end: wallClock(block.end, zone),
-          ...COLORS[block.type],
-          classNames: [
-            spotlight && block.nightDate !== pointed.night ? "gc-dim" : "",
-            play ? sleepMotion(preview, block, zone) : "",
-          ],
-          editable: block.start > now,
-          // The others are too short to grab by an edge.
-          durationEditable: block.start > now && block.type === "sleep",
-          extendedProps: { block, motion: play && sleepShift(preview, block, zone) },
-        })),
+        .map((block) => {
+          const night = block.type === "sleep" ? nights.find((item) => item.key === block.nightDate) : undefined;
+          const hours = `${hoursLabel((block.end - block.start) / HOUR)} hours`;
+          const poor = night?.state === "short" || night?.state === "clash";
+          return {
+            id: `${block.type}-${block.nightDate}`,
+            title: BLOCK_TITLES[block.type],
+            start: wallClock(block.start, zone),
+            end: wallClock(block.end, zone),
+            ...(poor ? SHORT : COLORS[block.type]),
+            classNames: [
+              play ? sleepMotion(preview, block, zone) : "",
+              block.type === "sleep" ? nightClass(block.nightDate) : "",
+              block.type === "sleep" && openNight === block.nightDate ? "gc-open" : "",
+            ],
+            editable: block.start > now,
+            // The others are too short to grab by an edge.
+            durationEditable: block.start > now && block.type === "sleep",
+            extendedProps: {
+              block,
+              motion: play && sleepShift(preview, block, zone),
+              sleep: block.type === "sleep" ? ({
+                title: night?.state === "short" ? `Only ${hours}` : `Sleep, ${hours}`,
+                times: `${timeLabel(block.start, zone)} – ${timeLabel(block.end, zone)}`,
+                ask: asking.includes(block.nightDate) && openNight !== block.nightDate ? (poor ? "Fix this" : "1 suggestion") : undefined,
+              } satisfies SleepText) : undefined,
+            },
+          };
+        }),
     ],
-    [events, blocks, preview, attention, pointed, spotlight, play, zone, hidden, view, now],
+    [events, blocks, nights, asking, offer, flagged, openNight, preview, attention, play, zone, hidden, view, now],
   );
 
   // Day view is taller than the screen, so bring the suggested change into sight.
@@ -424,9 +516,16 @@ export default function SleepCalendar({
     calendarRef.current?.getApi().scrollToTime({ milliseconds: Math.max(0, firstChange - dayStart - HOUR) });
   }, [dayStart, firstChange]);
 
-  const googleUrl = shown
-    ? `https://calendar.google.com/calendar/r/week/${shown.start.getFullYear()}/${shown.start.getMonth() + 1}/${shown.start.getDate()}`
-    : "https://calendar.google.com/calendar/r/week";
+  // Only when asked, and not when that day is already on screen.
+  const lastGoTo = useRef<{ day: string }>(undefined);
+  useEffect(() => {
+    const api = calendarRef.current?.getApi();
+    if (!goTo || !api || lastGoTo.current === goTo) return;
+    lastGoTo.current = goTo;
+    const day = new Date(`${goTo.day}T00:00:00`);
+    // The calendar redraws at once, which React doesn't allow from inside an effect.
+    if (day < api.view.currentStart || day >= api.view.currentEnd) window.setTimeout(() => api.gotoDate(goTo.day), 0);
+  }, [goTo]);
 
   function handleDatesSet(info: DatesSetArg) {
     const { currentStart, currentEnd, type } = info.view;
@@ -439,42 +538,14 @@ export default function SleepCalendar({
 
   function handleEventClick(info: EventClickArg) {
     info.jsEvent.preventDefault();
-    const item = info.event.extendedProps as { event?: PlannerEvent; block?: Block };
-    if (item.event) onPick(item.event.id);
-    openItem(item);
-  }
-
-  function openItem({ event, block }: { event?: PlannerEvent; block?: Block }) {
-    if (event) setSelected(openEvent(event));
-    else if (block) {
-      setSelected({
-        id: blockId(block),
-        block,
-        placed: placed?.[blockId(block)] !== undefined,
-        title: BLOCK_TITLES[block.type],
-        start: block.start,
-        end: block.end,
-        canEdit: block.start > now,
-        repeats: false,
-        guests: 0,
-        link: null,
-        note: block.start > now ? undefined : "This has already started.",
-      });
-    }
-  }
-
-  function openEvent(event: PlannerEvent): OpenEvent {
-    return {
-      id: event.id,
-      title: event.title,
-      start: event.start,
-      end: event.end,
-      canEdit: event.canEdit,
-      repeats: event.seriesId !== null,
-      guests: event.others.length,
-      link: event.link,
-      note: event.canEdit ? undefined : "Only the organizer can change this event.",
-    };
+    const item = info.event.extendedProps as { event?: PlannerEvent; block?: Block; night?: string };
+    // Around that button is empty calendar, where a click adds an event as usual.
+    if (item.night && !onOffer.current) return;
+    const night = item.night ?? (item.block?.type === "sleep" ? item.block.nightDate : undefined);
+    if (night) onPickNight(night);
+    else if (item.event) {
+      if (!onPick(item.event.id)) setSelected(openEvent(item.event));
+    } else if (item.block) setSelected(openBlock(item.block, now, placed));
   }
 
   function openNew(start: number, end = start + HOUR) {
@@ -493,8 +564,6 @@ export default function SleepCalendar({
     skipScroll.current = view === "timeGridDay" && !!shown && (current < shown.start || current >= shown.end);
     api()?.today();
     api()?.scrollToTime({ minutes: Math.max(0, minuteOfDay(now, zone) - 60) });
-    // On a phone, the calendar is further down the page.
-    gridRef.current?.scrollIntoView({ block: "nearest" });
     // Brings the small month back as well.
     setJumps(jumps + 1);
   }
@@ -506,6 +575,8 @@ export default function SleepCalendar({
   }
 
   function handleDateClick(info: DateClickArg) {
+    // The button is part of the background, so a click on it lands here too.
+    if (onOffer.current) return;
     if (info.allDay) openDay(info.date);
     else openNew(fromGrid(info.date, zone));
   }
@@ -533,23 +604,9 @@ export default function SleepCalendar({
 
   const api = () => calendarRef.current?.getApi();
 
-  useImperativeHandle(ref, () => ({
-    open: openItem,
-    show(day, ms, reveal = false) {
-      // Changing the day would otherwise scroll to a suggestion instead.
-      const current = new Date(`${day}T00:00:00`);
-      skipScroll.current = view === "timeGridDay" && !!shown && (current < shown.start || current >= shown.end);
-      api()?.gotoDate(day);
-      // The day view runs on past midnight. In the week view, that is the next column.
-      const minutes = view === "timeGridDay" ? (ms - wallTime(day, 0, zone)) / 60_000 : minuteOfDay(ms, zone);
-      api()?.scrollToTime({ minutes: Math.max(0, minutes - 60) });
-      if (reveal) gridRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    },
-  }));
-
   return (
-    <div className="flex min-h-[100svh] flex-col bg-[#f8fafd] font-[family-name:var(--font-roboto)] text-[#1f1f1f] md:h-[100svh]">
-      <header className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 md:h-16 md:flex-nowrap">
+    <div className="flex min-h-0 flex-1 flex-col bg-[#f8fafd] font-[family-name:var(--font-roboto)] text-[#1f1f1f]">
+      <header className={`flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 md:h-16 md:flex-nowrap ${sheet ? "max-md:hidden" : ""}`}>
         <button
           type="button"
           aria-label="Side list"
@@ -559,11 +616,6 @@ export default function SleepCalendar({
         >
           ☰
         </button>
-        <svg aria-hidden="true" viewBox="0 0 32 32" className="h-8 w-8 shrink-0">
-          <rect x="2" y="4" width="28" height="26" rx="5" fill="#3f51b5" />
-          <path d="M19 10a8 8 0 1 0 5 12 7 7 0 0 1-5-12Z" fill="#fff" />
-        </svg>
-        <p className="mr-4 whitespace-nowrap text-[22px] text-[#444746] md:max-lg:sr-only">Remote Sleeper</p>
         <button type="button" onClick={handleCreate} className={pill}>
           + Create
         </button>
@@ -578,17 +630,13 @@ export default function SleepCalendar({
             ›
           </button>
         </div>
-        <h2 className="mr-auto min-w-0 truncate text-lg font-normal lg:text-[22px]">{title}</h2>
-        {googleLink && (
-          <a href={googleUrl} target="_blank" rel="noreferrer" className={pill}>
-            Open in Google Calendar ↗
-          </a>
-        )}
+        <h2 className="mr-auto min-w-0 truncate text-lg font-normal max-md:sr-only lg:text-[22px]">{title}</h2>
+        <div className="flex gap-2 [scrollbar-width:none] max-md:order-last max-md:w-full max-md:overflow-x-auto max-md:py-1">{tools}</div>
         <select
           aria-label="View"
           value={view}
           onChange={(event) => api()?.changeView(event.target.value)}
-          className={`${pill} cursor-pointer bg-transparent px-3`}
+          className={`${pill} cursor-pointer bg-transparent px-3 max-md:ml-auto`}
         >
           <option value="timeGridDay">Day</option>
           <option value="timeGridWeek">Week</option>
@@ -596,7 +644,7 @@ export default function SleepCalendar({
         </select>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col-reverse md:flex-row">
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         {sidebar && shown && (
           <nav aria-label="Calendars" className="hidden w-60 shrink-0 flex-col gap-6 overflow-y-auto px-4 pt-2 md:flex">
             <MiniMonth key={jumps} shown={shown} today={new Date(today)} onPick={(date) => api()?.gotoDate(date)} />
@@ -618,10 +666,13 @@ export default function SleepCalendar({
           </nav>
         )}
 
-        <section aria-label="Your calendar" className="flex h-[80svh] min-w-0 shrink-0 flex-col gap-2 px-2 pb-3 md:h-auto md:flex-1 md:shrink md:px-0">
-          {banner}
+        <section aria-label="Your calendar" className="flex min-h-0 min-w-0 flex-1 flex-col gap-2 px-2 pb-3 max-md:pt-2 md:pl-3">
           <div
             ref={gridRef}
+            // Noted at the start, as the calendar may redraw before the click is done.
+            onPointerDownCapture={(event) => {
+              onOffer.current = (event.target as Element).closest(".gc-offer .gc-ask") !== null;
+            }}
             data-play={play}
             className="sleep-calendar min-h-0 flex-1 overflow-hidden rounded-3xl bg-white pt-1 pr-2"
             style={{ "--zone": `"${offset}"` } as React.CSSProperties}
@@ -685,8 +736,6 @@ export default function SleepCalendar({
             />
           </div>
         </section>
-
-        {children}
       </div>
 
       {selected && (

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { dateKey, minuteOfDay, parseClock, timeLabel, wallTime, type Block, type EventChange } from "../lib/sleepPlanner";
+import { clockTimes, dateKey, dayLabel, hoursLabel, minuteOfDay, parseClock, timeLabel, wallTime, type Block, type EventChange } from "../lib/sleepPlanner";
 
 export type OpenEvent = {
   /** Missing for an event that doesn't exist yet. */
@@ -50,6 +50,8 @@ function fromInput(value: string, zone: string) {
   return wallTime(key, parseClock(time), zone);
 }
 
+const LONGEST = 16 * 3_600_000;
+
 const pill =
   "inline-flex min-h-9 items-center rounded-full px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0b57d0] disabled:opacity-50";
 const plain = `${pill} border border-[#747775] hover:bg-[#e9eef6]`;
@@ -58,8 +60,11 @@ const input =
 
 export default function EventDialog({ event, zone, busy, emailsGuests, onSave, onDelete, onReset, onClose }: EventDialogProps) {
   const [title, setTitle] = useState(event.title);
-  const [start, setStart] = useState(() => toInput(event.start, zone));
-  const [end, setEnd] = useState(() => toInput(event.end, zone));
+  const { block } = event;
+  // A block belongs to a night, so it only needs clock times. Its night gives the date.
+  const show = (ms: number) => (block ? toInput(ms, zone).split("T")[1] : toInput(ms, zone));
+  const [start, setStart] = useState(() => show(event.start));
+  const [end, setEnd] = useState(() => show(event.end));
   const [length, setLength] = useState(event.end - event.start);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState("");
@@ -73,17 +78,23 @@ export default function EventDialog({ event, zone, busy, emailsGuests, onSave, o
   const isNew = event.id === undefined;
   const notify = emailsGuests && event.guests > 0;
 
+  /** The times typed so far. Null for a part that isn't complete. */
+  function read(from: string, to: string) {
+    if (!block) return { start: fromInput(from, zone), end: fromInput(to, zone) };
+    if (!from || !to) return { start: null, end: null };
+    return clockTimes(block, parseClock(from), parseClock(to), zone);
+  }
+
   function changeStart(value: string) {
     setStart(value);
-    const from = fromInput(value, zone);
+    const from = read(value, end).start;
     // The end follows the start, so the length stays the same.
-    if (from !== null) setEnd(toInput(from + length, zone));
+    if (from !== null) setEnd(show(from + length));
   }
 
   function changeEnd(value: string) {
     setEnd(value);
-    const from = fromInput(start, zone);
-    const to = fromInput(value, zone);
+    const { start: from, end: to } = read(start, value);
     if (from !== null && to !== null && to > from) setLength(to - from);
   }
 
@@ -95,21 +106,26 @@ export default function EventDialog({ event, zone, busy, emailsGuests, onSave, o
   }
 
   function submit() {
-    const from = fromInput(start, zone);
-    const to = fromInput(end, zone);
+    const { start: from, end: to } = read(start, end);
     if (from === null || to === null) return setError("Choose a start and an end.");
     if (to <= from) return setError("The end has to be after the start.");
+    // An end just before the start would wrap around to nearly a whole day.
+    if (block && to - from > LONGEST) return setError(`That is ${hoursLabel((to - from) / 3_600_000)} hours. Check the start and end.`);
 
     // Only send what changed, so the rest of the event is left as it was.
     const change: EventChange = { id: event.id, notify };
     const saved = event.saved ?? event;
     if (isNew || title.trim() !== event.title) change.title = title.trim();
-    if (isNew || start !== toInput(saved.start, zone) || end !== toInput(saved.end, zone)) {
+    if (isNew || start !== show(saved.start) || end !== show(saved.end)) {
       change.times = { start: from, end: to };
     }
     if (change.title === undefined && !change.times) return onClose();
     void finish(onSave(change));
   }
+
+  const typed = block ? read(start, end) : null;
+  const typedHours = typed?.start && typed.end ? (typed.end - typed.start) / 3_600_000 : 0;
+  const type = block ? "time" : "datetime-local";
 
   return (
     <div
@@ -131,7 +147,7 @@ export default function EventDialog({ event, zone, busy, emailsGuests, onSave, o
               submit();
             }}
           >
-            <h2 className="text-[22px]">{isNew ? "New event" : event.block ? event.title : "Edit event"}</h2>
+            <h2 className="text-[22px]">{isNew ? "New event" : block ? `${event.title}, ${dayLabel(wallTime(block.nightDate, block.type === "nap" ? 2160 : 720, zone), zone)}${block.type === "nap" ? "" : " night"}` : "Edit event"}</h2>
             {!event.block && (
               <label className="flex flex-col gap-1 text-sm text-[#444746]">
                 Title
@@ -146,12 +162,15 @@ export default function EventDialog({ event, zone, busy, emailsGuests, onSave, o
             )}
             <label className="flex flex-col gap-1 text-sm text-[#444746]">
               Starts
-              <input type="datetime-local" autoFocus={!!event.block} required value={start} onChange={(field) => changeStart(field.target.value)} className={input} />
+              <input type={type} autoFocus={!!block} required value={start} onChange={(field) => changeStart(field.target.value)} className={input} />
             </label>
             <label className="flex flex-col gap-1 text-sm text-[#444746]">
               Ends
-              <input type="datetime-local" required value={end} onChange={(field) => changeEnd(field.target.value)} className={input} />
+              <input type={type} required value={end} onChange={(field) => changeEnd(field.target.value)} className={input} />
             </label>
+            {block?.type === "sleep" && typedHours > 0 && typedHours * 3_600_000 <= LONGEST && (
+              <p className="text-base font-medium">{hoursLabel(typedHours)} hours of sleep</p>
+            )}
             <p className="text-xs leading-5 text-[#5e6266]">
               Times are in {zone.split("/").pop()!.replaceAll("_", " ")}.
               {event.repeats && " This event repeats. Only this one changes."}

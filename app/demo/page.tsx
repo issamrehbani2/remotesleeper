@@ -14,7 +14,7 @@ export default function Demo() {
   }, []);
 
   if (!run) {
-    return <main className="min-h-[100svh] bg-[#080f1d]" />;
+    return <main className="min-h-[100svh] bg-[#340C14]" />;
   }
 
   return (

@@ -58,9 +58,9 @@ const QUESTIONS = [
 ];
 
 const inputStyle =
-  "min-h-11 rounded-lg border border-white/25 bg-transparent px-3 text-base text-[#eef2fa] [color-scheme:dark]";
+  "min-h-11 rounded-lg border border-white/25 bg-transparent px-3 text-base text-[#ffffff] [color-scheme:dark]";
 const primary =
-  "min-h-11 rounded-full bg-[#f0a94f] px-6 text-sm font-semibold text-[#24190e] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50";
+  "min-h-11 rounded-full bg-[#FFC44D] px-6 text-sm font-semibold text-[#1D060B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50";
 const secondary =
   "min-h-11 rounded-full border border-white/25 px-5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
 
@@ -80,10 +80,10 @@ function Option({
   return (
     <label
       className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border px-4 ${
-        checked ? "border-[#f0a94f] bg-white/10" : "border-white/15"
+        checked ? "border-[#FFC44D] bg-white/10" : "border-white/15"
       }`}
     >
-      <input type={type} name={name} checked={checked} onChange={onChange} className="h-4 w-4 accent-[#f0a94f]" />
+      <input type={type} name={name} checked={checked} onChange={onChange} className="h-4 w-4 accent-[#FFC44D]" />
       {label}
     </label>
   );
@@ -193,7 +193,7 @@ export default function Intake({ source, initial, onSave, onDone }: IntakeProps)
   );
 
   const time = (label: string, key: "usualStart" | "usualEnd" | "cutoff") => (
-    <label className="flex flex-col gap-1 text-sm text-[#a9b5ca]">
+    <label className="flex flex-col gap-1 text-sm text-[#EBD9DC]">
       {label}
       <input
         type="time"
@@ -215,12 +215,12 @@ export default function Intake({ source, initial, onSave, onDone }: IntakeProps)
     </div>,
     <div key="preference">{radios("preference")}</div>,
     <div key="hours" className="flex flex-col gap-3">
-      <label className="flex flex-col gap-1 text-sm text-[#a9b5ca]">
+      <label className="flex flex-col gap-1 text-sm text-[#EBD9DC]">
         Hours
         <select
           value={settings.sleepHours ?? ""}
           onChange={(event) => update({ sleepHours: event.target.value ? Number(event.target.value) : null })}
-          className={`${inputStyle} bg-[#080f1d]`}
+          className={`${inputStyle} bg-[#340C14]`}
         >
           <option value="">Not sure</option>
           {Array.from({ length: 13 }, (_, index) => 5 + index / 2).map((hours) => (
@@ -230,7 +230,7 @@ export default function Intake({ source, initial, onSave, onDone }: IntakeProps)
           ))}
         </select>
       </label>
-      <p className="text-sm text-[#a9b5ca]">We&apos;ll always plan for at least 7.</p>
+      <p className="text-sm text-[#EBD9DC]">We&apos;ll always plan for at least 7.</p>
     </div>,
     <div key="commitments" className="flex flex-col gap-2">
       {COMMITMENTS.map(([type, label]) => {
@@ -251,7 +251,7 @@ export default function Intake({ source, initial, onSave, onDone }: IntakeProps)
                   <label
                     key={day}
                     className={`flex min-h-9 cursor-pointer items-center rounded-lg border px-2 text-xs has-focus-visible:outline-2 ${
-                      item.days.includes(index) ? "border-[#f0a94f] bg-white/10" : "border-white/15"
+                      item.days.includes(index) ? "border-[#FFC44D] bg-white/10" : "border-white/15"
                     }`}
                   >
                     <input
@@ -317,7 +317,7 @@ export default function Intake({ source, initial, onSave, onDone }: IntakeProps)
   const question = asked[follow];
 
   return (
-    <main className="min-h-[100svh] bg-[#080f1d] px-5 py-8 text-[#eef2fa]">
+    <main className="min-h-[100svh] bg-[#340C14] px-5 py-8 font-[family-name:var(--font-source-sans)] text-white">
       <div className="mx-auto flex w-full max-w-md flex-col gap-6">
         <p className="font-semibold">Remote Sleeper</p>
 
@@ -333,9 +333,9 @@ export default function Intake({ source, initial, onSave, onDone }: IntakeProps)
               aria-label={`Question ${step + 1} of ${QUESTIONS.length}`}
               value={step + 1}
               max={QUESTIONS.length}
-              className="h-1 w-full accent-[#f0a94f]"
+              className="h-1.5 w-full appearance-none overflow-hidden rounded-full bg-[#6A3742] [&::-moz-progress-bar]:bg-[#FFC44D] [&::-webkit-progress-bar]:bg-[#6A3742] [&::-webkit-progress-value]:bg-[#FFC44D]"
             />
-            <h1 className="text-balance text-2xl font-semibold">{QUESTIONS[step]}</h1>
+            <h1 className="text-balance font-[family-name:var(--font-outfit)] text-3xl font-extrabold tracking-[-0.02em]">{QUESTIONS[step]}</h1>
             {body[step]}
             <div className="flex gap-3">
               {step > 0 && !returnToSummary && (
@@ -352,8 +352,8 @@ export default function Intake({ source, initial, onSave, onDone }: IntakeProps)
 
         {stage === "connect" && (
           <section className="flex flex-col items-start gap-4">
-            <h1 className="text-2xl font-semibold">Now your calendar</h1>
-            <p className="text-[#a9b5ca]">
+            <h1 className="font-[family-name:var(--font-outfit)] text-3xl font-extrabold tracking-[-0.02em]">Now your calendar</h1>
+            <p className="text-[#EBD9DC]">
               We&apos;ll look at your last 4 weeks and next 7 days of meetings. It stays in your browser.
             </p>
             <button type="button" onClick={readCalendar} disabled={loading} className={primary}>
@@ -370,9 +370,9 @@ export default function Intake({ source, initial, onSave, onDone }: IntakeProps)
               answerFollowUp(false);
             }}
           >
-            <p className="text-sm text-[#a9b5ca]">{describeHistory(data.history, settings)}</p>
-            <h1 className="text-balance text-2xl font-semibold">{question.text}</h1>
-            {question.hint && <p className="text-sm text-[#a9b5ca]">{question.hint}</p>}
+            <p className="text-sm text-[#EBD9DC]">{describeHistory(data.history, settings)}</p>
+            <h1 className="text-balance font-[family-name:var(--font-outfit)] text-3xl font-extrabold tracking-[-0.02em]">{question.text}</h1>
+            {question.hint && <p className="text-sm text-[#EBD9DC]">{question.hint}</p>}
             <div className="flex flex-col gap-2">
               {question.options.map((option) => (
                 <Option
@@ -406,7 +406,7 @@ export default function Intake({ source, initial, onSave, onDone }: IntakeProps)
 
         {stage === "summary" && (
           <section className="flex flex-col gap-4">
-            <h1 className="text-2xl font-semibold">Here&apos;s what we understood</h1>
+            <h1 className="font-[family-name:var(--font-outfit)] text-3xl font-extrabold tracking-[-0.02em]">Here&apos;s what we understood</h1>
             <ul className="divide-y divide-white/10">
               {summary.map((line, index) => (
                 <li key={line} className="flex items-center justify-between gap-3 py-2 text-sm">
@@ -419,7 +419,7 @@ export default function Intake({ source, initial, onSave, onDone }: IntakeProps)
                       setReturnToSummary(true);
                       setStage("questions");
                     }}
-                    className="min-h-11 text-[#a9b5ca] underline underline-offset-4"
+                    className="min-h-11 text-[#EBD9DC] underline underline-offset-4"
                   >
                     Edit
                   </button>
