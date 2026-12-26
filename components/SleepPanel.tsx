@@ -39,6 +39,9 @@ type SleepPanelProps = {
   onEditItem: (item: { event: PlannerEvent } | { block: Block }) => void;
   onMoveBlock: (block: Block, times: Times) => Promise<string | null>;
   zone: string;
+  /** Hours slept last night, once this morning's check-in is answered. */
+  slept?: number;
+  onCheckIn: (hours: number | null) => void;
   sample: boolean;
   busy: boolean;
   notice: string;
@@ -71,6 +74,8 @@ export default function SleepPanel({
   onEditItem,
   onMoveBlock,
   zone,
+  slept,
+  onCheckIn,
   sample,
   busy,
   notice,
@@ -154,6 +159,49 @@ export default function SleepPanel({
         </h1>
         <p className="mt-1 text-sm leading-5 text-[#a9b5ca]">{status.detail}</p>
       </div>
+
+      <section aria-label="Morning check-in" className="rounded-2xl bg-[#1a2947] px-4 py-3">
+        {slept === undefined ? (
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              const hours = Number(new FormData(event.currentTarget).get("hours"));
+              if (hours >= 0 && hours <= 16) onCheckIn(hours);
+            }}
+          >
+            <label htmlFor="slept" className="text-sm">
+              How many hours did you sleep last night?
+            </label>
+            <div className="mt-2 flex gap-2">
+              <input
+                id="slept"
+                name="hours"
+                type="number"
+                min={0}
+                max={16}
+                step={0.5}
+                required
+                inputMode="decimal"
+                className="min-h-10 w-24 rounded-lg border border-[#7f8fae] bg-transparent px-3 text-sm"
+              />
+              <button
+                type="submit"
+                disabled={busy}
+                className="min-h-10 rounded-full border border-[#7f8fae] px-4 text-sm font-medium text-[#a8c7fa] hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a8c7fa] disabled:opacity-50"
+              >
+                Check in
+              </button>
+            </div>
+          </form>
+        ) : (
+          <p className="flex items-center justify-between gap-2 text-sm">
+            Last night: {hoursLabel(slept)} hours
+            <button type="button" onClick={() => onCheckIn(null)} className={linkStyle}>
+              Change
+            </button>
+          </p>
+        )}
+      </section>
 
       {tonight && (
         <section aria-label="Tonight" className="rounded-2xl bg-[#1a2947] px-4 py-3">

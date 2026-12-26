@@ -64,6 +64,8 @@ export type PlanState = {
   placed?: Placed;
   /** The nights to protect, when it isn't all of them. */
   only?: string[];
+  /** This morning's answer to "how long did you sleep?". Stays in the browser. */
+  checkIn?: { date: string; hours: number };
 };
 
 export type CalendarData = {
@@ -114,11 +116,13 @@ export type Night = {
 export type Move = { id: string; start: number; end: number; from: { start: number; end: number } };
 
 export type AdviceAction = {
-  do: "protect" | "move" | "nap" | "keep" | "copy" | "open" | "dismiss" | "accept" | "release";
+  do: "protect" | "move" | "nap" | "keep" | "copy" | "open" | "dismiss" | "accept" | "release" | "tonight";
   label: string;
   primary?: boolean;
   quiet?: boolean;
   window?: number;
+  /** The bedtime to use when protecting a single night. */
+  bedtime?: number;
   groups?: { title: string; moves: Move[] }[];
   night?: string;
   signature?: string;
@@ -252,6 +256,7 @@ export const createSampleSource = (): Source => {
 export const clockLabel = time.clockLabel as (minutes: number) => string;
 export const dateKey = time.dateKey as (ms: number, zone: string) => string;
 export const minuteOfDay = time.minuteOfDay as (ms: number, zone: string) => number;
+export const tonight = time.tonight as (now: number, zone: string) => string;
 export const nightKeys = time.nightKeys as (now: number, zone: string, count: number) => string[];
 export const wallTime = time.wallTime as (key: string, minutes: number, zone: string) => number;
 export const timeLabel = time.timeLabel as (ms: number, zone: string) => string;

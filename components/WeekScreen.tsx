@@ -10,6 +10,7 @@ import {
   nightKeys,
   placementProblem,
   planWeek,
+  tonight,
   type AdviceAction,
   type Block,
   type CalendarData,
@@ -293,6 +294,12 @@ export default function WeekScreen({
         // One tap covers the whole plan, whatever days are on screen.
         next.only = undefined;
       }
+      if (action.do === "tonight") {
+        next.window = state.window ?? action.bedtime!;
+        // Without a plan, this protects tonight alone. A partial plan just gains tonight.
+        if (state.window === null) next.only = [action.night!];
+        else if (state.only) next.only = [...new Set([...state.only, action.night!])];
+      }
       if (action.do === "release") {
         next.placed = { ...next.placed };
         delete next.placed[`${action.night}:sleep`];
@@ -318,6 +325,16 @@ export default function WeekScreen({
       save(next);
       await syncBlocks(source, next);
     });
+  }
+
+  // Kept in this browser. It only changes what the panel says and which times are offered.
+  function checkIn(hours: number | null) {
+    const date = tonight(data!.now, zone);
+    const dismissed = { ...state.dismissed };
+    delete dismissed[`checkin:${date}`];
+    setOpenId(hours === null ? undefined : "checkin");
+    setPickedNight(undefined);
+    save({ ...state, dismissed, checkIn: hours === null ? undefined : { date, hours } });
   }
 
   function handleUndo() {
@@ -387,6 +404,8 @@ export default function WeekScreen({
             if (night) calendarRef.current?.show(night.key, night.start);
           }}
           events={data.events.filter((event) => attention.includes(event.id))}
+          slept={state.checkIn?.date === tonight(data.now, zone) ? state.checkIn.hours : undefined}
+          onCheckIn={checkIn}
           blocks={data.blocks}
           now={data.now}
           bedtime={state.window}
