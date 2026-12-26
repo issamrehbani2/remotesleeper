@@ -513,6 +513,14 @@ footer nav{display:flex;flex-wrap:wrap;gap:4px 20px}footer nav a{padding:10px 0;
  #see .swrow{flex-wrap:nowrap;gap:16px}#see .swrow .seg{flex:none}#see .seg button{padding-inline:16px}
  #see .sample{text-wrap:balance}
 }
+/* phone sign-up buttons: Google full width, the other two side by side */
+@media (max-width:900px){
+ #top .joins,.end .joins{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.8fr);gap:8px;width:100%}
+ #top .joins .btn,.end .joins .btn{min-height:50px;padding:4px 8px;border-radius:30px;white-space:nowrap;font-size:17px}
+ #top .joins .btn.gold,.end .joins .btn.gold{grid-column:1/-1;order:-1}
+ .end .joins .said{grid-column:1/-1}
+}
+#top .picker .find{z-index:40}
 </style>
 </head>
 <body>
