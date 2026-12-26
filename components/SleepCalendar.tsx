@@ -179,6 +179,7 @@ type SleepCalendarProps = {
   now: number;
   /** Shows an "Open in Google Calendar" link. Only for a real calendar. */
   googleLink: boolean;
+  /** The days on screen changed: another view, or another date. */
   onRangeChange?: (start: Date, end: Date) => void;
   busy: boolean;
   /** Events must not change while one is being dragged or resized. */
@@ -196,9 +197,9 @@ type SleepCalendarProps = {
 };
 
 const pill =
-  "inline-flex h-9 items-center rounded-full border border-[#747775] px-4 text-sm font-medium hover:bg-[#e9eef6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0b57d0]";
+  "inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-full border border-[#747775] px-4 text-sm font-medium hover:bg-[#e9eef6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0b57d0]";
 const round =
-  "flex h-9 w-9 items-center justify-center rounded-full text-xl leading-none hover:bg-[#e9eef6] focus-visible:outline-2 focus-visible:outline-[#0b57d0]";
+  "flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xl leading-none hover:bg-[#e9eef6] focus-visible:outline-2 focus-visible:outline-[#0b57d0]";
 
 export default function SleepCalendar({
   events,
@@ -226,7 +227,9 @@ export default function SleepCalendar({
   const [hidden, setHidden] = useState<Partial<Record<Layer, boolean>>>({});
   const [selected, setSelected] = useState<OpenEvent | null>(null);
   const close = useCallback(() => setSelected(null), []);
-  const [today] = useState(() => wallClock(now, zone));
+  // Follows the clock, so a tab left open overnight still knows the day.
+  const today = wallClock(now, zone);
+  const [jumps, setJumps] = useState(0);
   const [offset] = useState(
     () =>
       new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "shortOffset" })
@@ -327,6 +330,16 @@ export default function SleepCalendar({
     openNew(fromGrid(new Date(date.getFullYear(), date.getMonth(), date.getDate(), 9), zone));
   }
 
+  // Shows the current time too, as today may already be on screen.
+  function handleToday() {
+    api()?.today();
+    api()?.scrollToTime({ minutes: Math.max(0, minuteOfDay(now, zone) - 60) });
+    // On a phone, the calendar is further down the page.
+    gridRef.current?.scrollIntoView({ block: "nearest" });
+    // Brings the small month back as well.
+    setJumps(jumps + 1);
+  }
+
   function handleCreate() {
     const current = new Date(today);
     if (shown && (current < shown.start || current >= shown.end)) openDay(shown.start);
@@ -373,15 +386,15 @@ export default function SleepCalendar({
         >
           ☰
         </button>
-        <svg aria-hidden="true" viewBox="0 0 32 32" className="h-8 w-8">
+        <svg aria-hidden="true" viewBox="0 0 32 32" className="h-8 w-8 shrink-0">
           <rect x="2" y="4" width="28" height="26" rx="5" fill="#3f51b5" />
           <path d="M19 10a8 8 0 1 0 5 12 7 7 0 0 1-5-12Z" fill="#fff" />
         </svg>
-        <p className="mr-4 whitespace-nowrap text-[22px] text-[#444746]">Remote Sleeper</p>
+        <p className="mr-4 whitespace-nowrap text-[22px] text-[#444746] md:max-lg:sr-only">Remote Sleeper</p>
         <button type="button" onClick={handleCreate} className={pill}>
           + Create
         </button>
-        <button type="button" onClick={() => api()?.today()} className={pill}>
+        <button type="button" onClick={handleToday} className={pill}>
           Today
         </button>
         <div className="flex">
@@ -392,9 +405,9 @@ export default function SleepCalendar({
             ›
           </button>
         </div>
-        <h2 className="mr-auto whitespace-nowrap text-[22px] font-normal">{title}</h2>
+        <h2 className="mr-auto min-w-0 truncate text-lg font-normal lg:text-[22px]">{title}</h2>
         {googleLink && (
-          <a href={googleUrl} target="_blank" rel="noreferrer" className={`${pill} whitespace-nowrap`}>
+          <a href={googleUrl} target="_blank" rel="noreferrer" className={pill}>
             Open in Google Calendar ↗
           </a>
         )}
@@ -413,7 +426,7 @@ export default function SleepCalendar({
       <div className="flex min-h-0 flex-1 flex-col-reverse md:flex-row">
         {sidebar && shown && (
           <nav aria-label="Calendars" className="hidden w-60 shrink-0 flex-col gap-6 overflow-y-auto px-4 pt-2 md:flex">
-            <MiniMonth shown={shown} today={new Date(today)} onPick={(date) => api()?.gotoDate(date)} />
+            <MiniMonth key={jumps} shown={shown} today={new Date(today)} onPick={(date) => api()?.gotoDate(date)} />
             <fieldset>
               <legend className="pb-2 text-sm font-medium">My calendars</legend>
               {LAYERS.map((layer) => (

@@ -153,9 +153,12 @@ body {
 .sleep-calendar .fc .fc-col-header th.fc-timegrid-axis::after {
   content: var(--zone);
   display: block;
-  padding: 0 4px 4px;
+  padding: 0 8px 4px 0;
   color: #444746;
   font-size: 10px;
+  font-weight: 400;
+  text-align: right;
+  white-space: nowrap;
 }
 
 /* Four rows to an hour, with a line only on the hour. */
@@ -174,17 +177,23 @@ body {
   height: 0;
 }
 
-/* Hour labels sit on their line. */
+/* Hour labels sit on their line. FullCalendar sizes the column from the label's
+   own width, so the label must not stretch to fill the column. */
 .sleep-calendar .fc .fc-timegrid-slot-label {
   vertical-align: top;
   border-top-color: transparent;
 }
 
 .sleep-calendar .fc .fc-timegrid-slot-label-cushion {
-  display: block;
+  display: inline-block;
   position: relative;
   top: -0.75em;
+  /* Leaves room for a long zone name, such as GMT+5:30. */
+  min-width: 52px;
   padding: 0 8px;
+  text-align: right;
+  vertical-align: top;
+  white-space: nowrap;
   color: #444746;
   font-size: 10px;
   line-height: 1.5;
@@ -217,16 +226,29 @@ body {
 }
 
 .sleep-calendar .gc-event-title {
+  flex-shrink: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   font-weight: 500;
 }
 
+/* When there's no room for both, the time gives way before the title. */
+.sleep-calendar .gc-event-line .gc-event-title {
+  flex-shrink: 1;
+}
+
+.sleep-calendar .gc-event-title + span {
+  flex-shrink: 9999;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .sleep-calendar .gc-event-line {
   flex-direction: row;
   align-items: center;
-  gap: 4px;
-  padding-block: 0;
+  gap: 2px;
+  padding: 0 4px;
   font-size: 11px;
   line-height: 1;
 }

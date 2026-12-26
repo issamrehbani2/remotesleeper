@@ -1,5 +1,5 @@
 // Typed entry point to the plain JavaScript planner in ./planner.
-import { advise as adviseJs } from "./planner/advice.js";
+import { advise as adviseJs, isProtected as isProtectedJs, nightsInView as nightsInViewJs } from "./planner/advice.js";
 import { applyFollowUp as applyJs, describeHistory as describeJs, followUps as followUpsJs } from "./planner/followups.js";
 import { blockId as blockIdJs, placementProblem as placementProblemJs, desiredBlocks as desiredJs, planWeek as planWeekJs, sleepLength as sleepLengthJs, summarize as summarizeJs } from "./planner/plan.js";
 import { makeSample as makeSampleJs, sampleSource as sampleSourceJs, SAMPLE_SETTINGS as SAMPLE } from "./planner/sample.js";
@@ -61,7 +61,12 @@ export type PlanState = {
   dismissed?: Record<string, true>;
   /** Blocks the user moved by hand, by block id. */
   placed?: Placed;
+  /** The nights to protect, when it isn't all of them. */
+  only?: string[];
 };
+
+/** The days on screen, as date keys. `to` is the day after the last one. */
+export type View = { from: string; to: string };
 
 export type CalendarData = {
   now: number;
@@ -144,7 +149,11 @@ export type FollowUp = {
 export const advise = adviseJs as unknown as (input: {
   state: PlanState;
   data: CalendarData & { sample?: boolean };
+  view?: View;
 }) => Advice;
+
+export const nightsInView = nightsInViewJs as unknown as (data: CalendarData, zone: string, view?: View) => string[];
+export const isProtected = isProtectedJs as unknown as (state: PlanState, key: string) => boolean;
 
 export const followUps = followUpsJs as unknown as (input: {
   history: PlannerEvent[];

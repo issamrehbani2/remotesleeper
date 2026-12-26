@@ -109,7 +109,7 @@ export default function SleepPanel({
         <p className="mt-1 text-sm leading-5 text-[#444746]">{advice.detail}</p>
       </div>
 
-      <section aria-label="Your nights" className="rounded-2xl bg-[#0d1830] px-3 py-2 text-[#eef2fa]">
+      {advice.nights.length > 0 && <section aria-label="Your nights" className="rounded-2xl bg-[#0d1830] px-3 py-2 text-[#eef2fa]">
         <div aria-hidden="true" className="relative ml-10 h-5 text-[10px] leading-5 text-[#a9b5ca]">
           {[24, 27, 30, 33, 36].map((hour) => (
             <span key={hour} className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: `${position(hour)}%` }}>
@@ -157,18 +157,18 @@ export default function SleepPanel({
             </div>
           );
         })}
-      </section>
+      </section>}
 
-      <dl className="grid grid-cols-2 gap-2">
+      {advice.nights.length > 0 && <dl className="grid auto-cols-fr grid-flow-col gap-2">
         <div className="flex flex-col-reverse rounded-xl bg-[#f0f4f9] px-3 py-2">
-          <dt className="text-xs text-[#444746]">average time for sleep</dt>
+          <dt className="text-xs text-[#444746]">{advice.nights.length === 1 ? "time for sleep" : "average time for sleep"}</dt>
           <dd className="text-2xl">{hoursLabel(average)} h</dd>
         </div>
-        <div className="flex flex-col-reverse rounded-xl bg-[#f0f4f9] px-3 py-2">
+        {advice.nights.length > 1 && <div className="flex flex-col-reverse rounded-xl bg-[#f0f4f9] px-3 py-2">
           <dt className="text-xs text-[#444746]">nights under 7 hours</dt>
           <dd className="text-2xl">{short}</dd>
-        </div>
-      </dl>
+        </div>}
+      </dl>}
 
       <section aria-live="polite">
         <p className="text-sm leading-6">{advice.body}</p>

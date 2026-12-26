@@ -4,8 +4,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   advise,
   blockId,
+  dateKey,
   desiredBlocks,
+  isProtected,
   nightKeys,
+  nightsInView,
   placementProblem,
   planWeek,
   type AdviceAction,
@@ -18,6 +21,7 @@ import {
   type PlanState,
   type Source,
   type Times,
+  type View,
 } from "../lib/sleepPlanner";
 import SleepCalendar from "./SleepCalendar";
 import SleepPanel from "./SleepPanel";
@@ -37,13 +41,21 @@ type WeekScreenProps = {
   banner?: React.ReactNode;
 };
 
-async function syncBlocks(source: Source, state: PlanState) {
+/** Writes the blocks for protected nights. With a view, only for nights on screen. */
+async function syncBlocks(source: Source, state: PlanState, view?: View) {
   if (state.window === null) return;
   const data = await source.load();
   const events = data.events.filter((event) => event.status === "fixed");
-  const keys = nightKeys(data.now, state.settings.zone, data.nights);
+  const keys = nightsInView(data, state.settings.zone, view).filter((key) => isProtected(state, key));
   const nights = planWeek(keys, state.window, events, state.settings, state.placed);
-  await source.sync(desiredBlocks(nights, events, state.settings, data.now, state.placed));
+  // A sync removes whatever it isn't given, so hand back the other nights as they are.
+  // Not ones that have started, or second copies: a sync would add those again.
+  const others = new Map<string, Block>();
+  for (const block of data.blocks) {
+    const id = blockId(block);
+    if (block.start > data.now && !keys.includes(block.nightDate) && !others.has(id)) others.set(id, block);
+  }
+  await source.sync([...others.values(), ...desiredBlocks(nights, events, state.settings, data.now, state.placed)]);
 }
 
 export default function WeekScreen({
@@ -57,6 +69,7 @@ export default function WeekScreen({
   const [state, setState] = useState(initialState);
   const [data, setData] = useState<CalendarData | null>(null);
   const [extra, setExtra] = useState<PlannerEvent[]>([]);
+  const [view, setView] = useState<View>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -104,17 +117,20 @@ export default function WeekScreen({
     };
   }, [refresh, fail]);
 
-  // Another week was opened: fetch its meetings so it doesn't look empty.
+  const { zone } = state.settings;
+
+  // Other days were opened. Advise on those, and fetch its meetings so it doesn't look empty.
   const showRange = useCallback(
     (start: Date, end: Date) => {
       const range = { from: start.getTime(), to: end.getTime() };
+      setView({ from: dateKey(range.from, zone), to: dateKey(range.to, zone) });
       rangeRef.current = range;
       source.range?.(range.from, range.to).then((found) => {
         // Mid-drag, the next refresh picks this week up instead.
         if (range === rangeRef.current && !draggingRef.current) setExtra(found);
       }, fail);
     },
-    [source, fail],
+    [source, fail, zone],
   );
 
   // New events arriving mid-drag would make the calendar lose the drop.
@@ -130,8 +146,8 @@ export default function WeekScreen({
   }, [data, extra]);
 
   const advice = useMemo(
-    () => (data ? advise({ state, data: { ...data, sample: source.sample } }) : null),
-    [state, data, source],
+    () => (data ? advise({ state, data: { ...data, sample: source.sample }, view }) : null),
+    [state, data, source, view],
   );
 
   function save(next: PlanState) {
@@ -191,7 +207,6 @@ export default function WeekScreen({
   function moveBlock(block: Block, times: Times | null) {
     return run(async () => {
       setUndo(null);
-      const { zone } = state.settings;
       const now = data!.now;
       const problem = times && placementProblem(block, times, now, zone);
       if (problem) throw new Error(problem);
@@ -201,7 +216,9 @@ export default function WeekScreen({
       const placed = Object.fromEntries(Object.entries(state.placed ?? {}).filter(([id]) => id.slice(0, 10) >= first));
       if (times) placed[blockId(block)] = times;
       else delete placed[blockId(block)];
-      const next = { ...state, placed };
+      // Moving a block means wanting it, even on a night that wasn't protected yet.
+      const only = state.only && [...new Set([...state.only, block.nightDate])];
+      const next = { ...state, placed, only };
 
       // Blocks from another browser can be here before there's a plan to sync.
       const alone = state.window === null && times !== null && block.id !== undefined;
@@ -240,6 +257,11 @@ export default function WeekScreen({
         // A new bedtime for the week replaces nights that were moved by hand.
         if (action.window !== state.window) next.placed = {};
         next.window = action.window;
+        // Protect the nights on screen, next to any that already are.
+        const all = nightKeys(data!.now, zone, data!.nights);
+        const shown = nightsInView(data!, zone, view);
+        const only = all.filter((key) => shown.includes(key) || isProtected(state, key));
+        next.only = only.length === all.length ? undefined : only;
       }
       if (action.do === "release") {
         next.placed = { ...next.placed };
@@ -264,7 +286,7 @@ export default function WeekScreen({
         setNotice(moves.length === 1 ? "Meeting moved." : `${moves.length} meetings moved.`);
       }
       save(next);
-      await syncBlocks(source, next);
+      await syncBlocks(source, next, view);
     });
   }
 
@@ -306,7 +328,7 @@ export default function WeekScreen({
         zone={state.settings.zone}
         now={data.now}
         googleLink={!source.sample}
-        onRangeChange={source.range ? showRange : undefined}
+        onRangeChange={showRange}
         busy={busy}
         onDragging={handleDragging}
         onSave={saveEvent}
