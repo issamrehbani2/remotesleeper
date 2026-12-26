@@ -1,17 +1,30 @@
 "use client";
 
-import { useState } from "react";
-import { cleanName, encodeBooking, isEmail } from "../lib/bookingLink";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { cleanName, isEmail, isLinkId, isLinkKey } from "../lib/bookingLink";
 
 const STORAGE_KEY = "rs-host";
+// Even when nothing changes, say now and then that the times are current.
+const REPEAT_MS = 120_000;
 
-type Host = { name: string; email: string };
+/** `key` is this browser's secret for changing the link. `id` is the public part. */
+type Host = { name: string; email: string; key: string; id: string | null };
+
+function newKey() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
+}
 
 function readHost(): Host | null {
   try {
     const host = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "null");
     if (typeof host?.name === "string" && typeof host.email === "string" && cleanName(host.name) && isEmail(host.email)) {
-      return { name: host.name, email: host.email };
+      return {
+        name: host.name,
+        email: host.email,
+        key: isLinkKey(host.key) ? host.key : newKey(),
+        id: isLinkKey(host.key) && isLinkId(host.id) ? host.id : null,
+      };
     }
   } catch {
     // Unreadable or blocked storage means asking again.
@@ -23,41 +36,69 @@ function writeHost(host: Host) {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(host));
   } catch {
-    // The link still works. We'll ask again next time.
+    // The link works until this page is closed.
   }
 }
+
+/** True once a link is in use, so the calendar should be watched in the background too. */
+export const hasBookingLink = () => Boolean(readHost()?.id);
 
 const linkStyle =
   "min-h-9 text-sm font-medium text-[#0b57d0] hover:underline focus-visible:outline-2 focus-visible:outline-[#0b57d0]";
 const inputStyle = "mt-1 block min-h-10 w-full rounded-lg border border-[#747775] px-3 text-sm";
 
 type BookingLinkProps = {
-  /** Free start times, or null when the calendar isn't up to date. */
-  getSlots: () => number[] | null;
+  /** Free start times, recalculated each time the calendar is read. */
+  slots: number[];
   busy: boolean;
 };
 
-export default function BookingLink({ getSlots, busy }: BookingLinkProps) {
+export default function BookingLink({ slots, busy }: BookingLinkProps) {
   const [host, setHost] = useState<Host | null>(readHost);
   const [asking, setAsking] = useState(false);
   const [message, setMessage] = useState("");
+  const [problem, setProblem] = useState(false);
   const [link, setLink] = useState("");
+  const sent = useRef({ body: "", at: 0 });
+
+  // Puts the latest times online and returns the link's public id.
+  const publish = useCallback(async (from: Host, times: number[]): Promise<string> => {
+    const body = JSON.stringify({ key: from.key, name: from.name, email: from.email, slots: times });
+    if (from.id && body === sent.current.body && Date.now() - sent.current.at < REPEAT_MS) return from.id;
+    const response = await fetch("/api/booking", { method: "PUT", headers: { "Content-Type": "application/json" }, body });
+    const result = response.ok ? await response.json() : null;
+    if (!isLinkId(result?.id)) throw new Error("The link could not be updated.");
+    sent.current = { body, at: Date.now() };
+    return result.id;
+  }, []);
+
+  // The calendar was read again: keep an existing link in step with it.
+  useEffect(() => {
+    if (!host?.id || busy) return;
+    publish(host, slots).then(
+      () => setProblem(false),
+      () => setProblem(true),
+    );
+  }, [host, slots, busy, publish]);
 
   async function copy(from: Host) {
     setLink("");
-    const slots = getSlots();
-    if (!slots) {
-      setMessage("Your calendar isn't up to date yet. Try again in a moment.");
+    let id: string;
+    try {
+      id = await publish(from, slots);
+    } catch {
+      setMessage("Couldn't put your free times online. Please try again.");
       return;
     }
-    if (!slots.length) {
-      setMessage("You have no free 30-minute times in the next 3 days.");
-      return;
+    if (id !== from.id) {
+      const next = { ...from, id };
+      writeHost(next);
+      setHost(next);
     }
-    const url = `${window.location.origin}/book#${encodeBooking({ ...from, slots, madeAt: Date.now() })}`;
+    const url = `${window.location.origin}/book#${id}`;
     try {
       await navigator.clipboard.writeText(url);
-      setMessage(`Link copied, with ${slots.length} free ${slots.length === 1 ? "time" : "times"}. Copy a new one when your calendar changes.`);
+      setMessage("Link copied. It stays the same, and its times update while this page is open.");
     } catch {
       setLink(url);
       setMessage("Couldn't copy it for you. Copy the link below.");
@@ -67,11 +108,14 @@ export default function BookingLink({ getSlots, busy }: BookingLinkProps) {
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const next = { name: cleanName(String(form.get("name"))), email: String(form.get("email")).trim() };
-    if (!next.name || !isEmail(next.email)) {
+    const name = cleanName(String(form.get("name")));
+    const email = String(form.get("email")).trim();
+    if (!name || !isEmail(email)) {
       setMessage("Please enter your name and a full email address.");
       return;
     }
+    // A new name or email keeps the same link.
+    const next = { name, email, key: host?.key ?? newKey(), id: host?.id ?? null };
     writeHost(next);
     setHost(next);
     setAsking(false);
@@ -82,7 +126,10 @@ export default function BookingLink({ getSlots, busy }: BookingLinkProps) {
     <section aria-label="Booking link" className="border-t border-[#dde3ea] pt-3">
       {asking ? (
         <form onSubmit={handleSubmit} className="flex flex-col gap-3 text-sm">
-          <p className="leading-5">Clients who open your link will see both of these. The invitation is sent to this email.</p>
+          <p className="leading-5">
+            Clients who open your link will see your name and email. Both are saved online with your free times, so the
+            link stays up to date. Your meetings and sleep times are not.
+          </p>
           <label>
             Your name
             <input name="name" required maxLength={60} autoComplete="name" defaultValue={host?.name} className={inputStyle} />
@@ -109,14 +156,15 @@ export default function BookingLink({ getSlots, busy }: BookingLinkProps) {
             disabled={busy}
             onClick={() => {
               setMessage("");
-              if (host) void copy(host);
+              // Links from the first version need the new explanation once.
+              if (host?.id) void copy(host);
               else setAsking(true);
             }}
             className="block min-h-10 w-full rounded-full border border-[#747775] px-4 py-2 text-sm font-medium text-[#0b57d0] hover:bg-[#f0f4f9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0b57d0] disabled:opacity-50"
           >
             Copy booking link
           </button>
-          {host && (
+          {host?.id && (
             <button type="button" onClick={() => setAsking(true)} className={linkStyle}>
               Change my name or email
             </button>
@@ -126,6 +174,11 @@ export default function BookingLink({ getSlots, busy }: BookingLinkProps) {
       <p role="status" className="mt-1 text-sm leading-5 text-[#444746]">
         {message}
       </p>
+      {problem && (
+        <p role="alert" className="mt-1 text-sm leading-5 text-[#b3261e]">
+          Your booking link couldn&apos;t be updated. We&apos;ll keep trying.
+        </p>
+      )}
       {link && (
         <input
           readOnly
