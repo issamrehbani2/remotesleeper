@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { brandFonts } from "../app/fonts";
 import {
   applyFollowUp,
   clockLabel,
@@ -57,12 +58,12 @@ const QUESTIONS = [
   "What gets in the way of your sleep most?",
 ];
 
-const inputStyle =
-  "min-h-11 rounded-lg border border-white/25 bg-transparent px-3 text-base text-[#eef2fa] [color-scheme:dark]";
-const primary =
-  "min-h-11 rounded-full bg-[#f0a94f] px-6 text-sm font-semibold text-[#24190e] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50";
-const secondary =
-  "min-h-11 rounded-full border border-white/25 px-5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white";
+// The landing page's look: maroon, gold, rounded buttons and white fields.
+const heading = "font-[family-name:var(--font-outfit)] font-extrabold tracking-[-0.02em] text-balance";
+const focus = "focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-[#FFC44D]";
+const inputStyle = `min-h-12 rounded-[10px] border-2 border-white bg-white px-3 text-[19px] font-bold text-[#340C14] [color-scheme:light] ${focus}`;
+const primary = `min-h-[52px] cursor-pointer rounded-full border-2 border-[#FFC44D] bg-[#FFC44D] px-8 font-bold text-[#1D060B] hover:border-white disabled:cursor-not-allowed disabled:opacity-50 ${focus}`;
+const secondary = `min-h-[52px] cursor-pointer rounded-full border-2 border-[#A9707C] px-7 font-bold hover:border-white ${focus}`;
 
 function Option({
   type,
@@ -79,11 +80,11 @@ function Option({
 }) {
   return (
     <label
-      className={`flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border px-4 ${
-        checked ? "border-[#f0a94f] bg-white/10" : "border-white/15"
+      className={`flex min-h-[52px] cursor-pointer items-center gap-3 rounded-[26px] border-2 px-5 py-2 leading-tight font-bold has-focus-visible:outline-3 has-focus-visible:outline-offset-3 has-focus-visible:outline-[#FFC44D] ${
+        checked ? "border-[#FFC44D] bg-[#FFC44D] text-[#1D060B]" : "border-[#8A5560] bg-[#1D060B] hover:border-white"
       }`}
     >
-      <input type={type} name={name} checked={checked} onChange={onChange} className="h-4 w-4 accent-[#f0a94f]" />
+      <input type={type} name={name} checked={checked} onChange={onChange} className="h-5 w-5 shrink-0 accent-[#340C14] outline-none" />
       {label}
     </label>
   );
@@ -193,7 +194,7 @@ export default function Intake({ source, initial, onSave, onDone }: IntakeProps)
   );
 
   const time = (label: string, key: "usualStart" | "usualEnd" | "cutoff") => (
-    <label className="flex flex-col gap-1 text-sm text-[#a9b5ca]">
+    <label className="flex flex-col gap-2 font-bold">
       {label}
       <input
         type="time"
@@ -210,17 +211,17 @@ export default function Intake({ source, initial, onSave, onDone }: IntakeProps)
         {time("Asleep at", "usualStart")}
         {time("Awake at", "usualEnd")}
       </div>
-      <p className="font-medium">How consistent is that?</p>
+      <p className="text-[22px] font-bold">How consistent is that?</p>
       {radios("consistency")}
     </div>,
     <div key="preference">{radios("preference")}</div>,
     <div key="hours" className="flex flex-col gap-3">
-      <label className="flex flex-col gap-1 text-sm text-[#a9b5ca]">
+      <label className="flex flex-col gap-2 font-bold">
         Hours
         <select
           value={settings.sleepHours ?? ""}
           onChange={(event) => update({ sleepHours: event.target.value ? Number(event.target.value) : null })}
-          className={`${inputStyle} bg-[#080f1d]`}
+          className={inputStyle}
         >
           <option value="">Not sure</option>
           {Array.from({ length: 13 }, (_, index) => 5 + index / 2).map((hours) => (
@@ -230,7 +231,7 @@ export default function Intake({ source, initial, onSave, onDone }: IntakeProps)
           ))}
         </select>
       </label>
-      <p className="text-sm text-[#a9b5ca]">We&apos;ll always plan for at least 7.</p>
+      <p className="text-[17px] text-[#EBD9DC]">We&apos;ll always plan for at least 7.</p>
     </div>,
     <div key="commitments" className="flex flex-col gap-2">
       {COMMITMENTS.map(([type, label]) => {
@@ -250,8 +251,10 @@ export default function Intake({ source, initial, onSave, onDone }: IntakeProps)
                 {DAYS.map((day, index) => (
                   <label
                     key={day}
-                    className={`flex min-h-9 cursor-pointer items-center rounded-lg border px-2 text-xs has-focus-visible:outline-2 ${
-                      item.days.includes(index) ? "border-[#f0a94f] bg-white/10" : "border-white/15"
+                    className={`flex min-h-11 cursor-pointer items-center rounded-full border-2 px-3 text-base font-bold has-focus-visible:outline-3 has-focus-visible:outline-offset-2 has-focus-visible:outline-[#FFC44D] ${
+                      item.days.includes(index)
+                        ? "border-[#FFC44D] bg-[#FFC44D] text-[#1D060B]"
+                        : "border-[#8A5560] bg-[#1D060B] hover:border-white"
                     }`}
                   >
                     <input
@@ -317,9 +320,17 @@ export default function Intake({ source, initial, onSave, onDone }: IntakeProps)
   const question = asked[follow];
 
   return (
-    <main className="min-h-[100svh] bg-[#080f1d] px-5 py-8 text-[#eef2fa]">
-      <div className="mx-auto flex w-full max-w-md flex-col gap-6">
-        <p className="font-semibold">Remote Sleeper</p>
+    <main
+      className={`${brandFonts} min-h-[100svh] bg-[#340C14] px-5 py-8 font-[family-name:var(--font-source-sans)] text-[19px] leading-snug text-white sm:py-12`}
+    >
+      <div className="mx-auto flex w-full max-w-xl flex-col gap-8">
+        <p className={`${heading} flex items-center gap-2.5 text-[26px]`}>
+          <i
+            aria-hidden="true"
+            className="h-[22px] w-[22px] rounded-full bg-[linear-gradient(115deg,#FFC44D_50%,#70404A_50%)]"
+          />
+          Remote Sleeper
+        </p>
 
         {stage === "questions" && (
           <form
@@ -333,9 +344,9 @@ export default function Intake({ source, initial, onSave, onDone }: IntakeProps)
               aria-label={`Question ${step + 1} of ${QUESTIONS.length}`}
               value={step + 1}
               max={QUESTIONS.length}
-              className="h-1 w-full accent-[#f0a94f]"
+              className="h-2 w-full appearance-none overflow-hidden rounded-full bg-[#6A3742] [&::-moz-progress-bar]:bg-[#FFC44D] [&::-webkit-progress-bar]:bg-[#6A3742] [&::-webkit-progress-value]:bg-[#FFC44D]"
             />
-            <h1 className="text-balance text-2xl font-semibold">{QUESTIONS[step]}</h1>
+            <h1 className={`${heading} text-4xl leading-none sm:text-5xl`}>{QUESTIONS[step]}</h1>
             {body[step]}
             <div className="flex gap-3">
               {step > 0 && !returnToSummary && (
@@ -352,8 +363,8 @@ export default function Intake({ source, initial, onSave, onDone }: IntakeProps)
 
         {stage === "connect" && (
           <section className="flex flex-col items-start gap-4">
-            <h1 className="text-2xl font-semibold">Now your calendar</h1>
-            <p className="text-[#a9b5ca]">
+            <h1 className={`${heading} text-4xl leading-none sm:text-5xl`}>Now your calendar</h1>
+            <p className="text-[#EBD9DC]">
               We&apos;ll look at your last 4 weeks and next 7 days of meetings. It stays in your browser.
             </p>
             <button type="button" onClick={readCalendar} disabled={loading} className={primary}>
@@ -370,9 +381,9 @@ export default function Intake({ source, initial, onSave, onDone }: IntakeProps)
               answerFollowUp(false);
             }}
           >
-            <p className="text-sm text-[#a9b5ca]">{describeHistory(data.history, settings)}</p>
-            <h1 className="text-balance text-2xl font-semibold">{question.text}</h1>
-            {question.hint && <p className="text-sm text-[#a9b5ca]">{question.hint}</p>}
+            <p className="text-[17px] text-[#EBD9DC]">{describeHistory(data.history, settings)}</p>
+            <h1 className={`${heading} text-4xl leading-none sm:text-5xl`}>{question.text}</h1>
+            {question.hint && <p className="text-[17px] text-[#EBD9DC]">{question.hint}</p>}
             <div className="flex flex-col gap-2">
               {question.options.map((option) => (
                 <Option
@@ -406,10 +417,10 @@ export default function Intake({ source, initial, onSave, onDone }: IntakeProps)
 
         {stage === "summary" && (
           <section className="flex flex-col gap-4">
-            <h1 className="text-2xl font-semibold">Here&apos;s what we understood</h1>
-            <ul className="divide-y divide-white/10">
+            <h1 className={`${heading} text-4xl leading-none sm:text-5xl`}>Here&apos;s what we understood</h1>
+            <ul className="divide-y divide-[#6A3742] border-y border-[#6A3742]">
               {summary.map((line, index) => (
-                <li key={line} className="flex items-center justify-between gap-3 py-2 text-sm">
+                <li key={line} className="flex items-center justify-between gap-3 py-2">
                   <span>{line}</span>
                   <button
                     type="button"
@@ -419,7 +430,7 @@ export default function Intake({ source, initial, onSave, onDone }: IntakeProps)
                       setReturnToSummary(true);
                       setStage("questions");
                     }}
-                    className="min-h-11 text-[#a9b5ca] underline underline-offset-4"
+                    className={`min-h-11 cursor-pointer font-bold text-[#FFC44D] underline underline-offset-4 ${focus}`}
                   >
                     Edit
                   </button>
@@ -427,7 +438,7 @@ export default function Intake({ source, initial, onSave, onDone }: IntakeProps)
               ))}
             </ul>
             {settings.otherCalendar && (
-              <p className="text-sm text-[#d2b88e]">
+              <p className="text-[17px] text-[#FFC44D]">
                 We only read your main Google Calendar, so meetings on another one aren&apos;t planned around yet.
               </p>
             )}
@@ -438,7 +449,7 @@ export default function Intake({ source, initial, onSave, onDone }: IntakeProps)
         )}
 
         {error && (
-          <p role="alert" className="text-sm text-[#e6a49b]">
+          <p role="alert" className="text-[17px] font-bold text-[#FF8A65]">
             {error}
           </p>
         )}

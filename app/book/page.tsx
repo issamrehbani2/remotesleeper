@@ -1,9 +1,6 @@
 import type { Metadata } from "next";
-import { Outfit, Source_Sans_3 } from "next/font/google";
 import BookingPage from "../../components/BookingPage";
-
-const outfit = Outfit({ variable: "--font-outfit", subsets: ["latin"] });
-const sourceSans = Source_Sans_3({ variable: "--font-source-sans", subsets: ["latin"] });
+import { brandFonts } from "../fonts";
 
 // Clients see this page, so it replaces the app's own title and description.
 export const metadata: Metadata = {
@@ -14,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function Book() {
   return (
-    <div className={`${outfit.variable} ${sourceSans.variable}`}>
+    <div className={brandFonts}>
       <BookingPage />
     </div>
   );

@@ -59,7 +59,7 @@ export default function Home() {
 
   if (!source || !saved) {
     return (
-      <main className="flex min-h-[100svh] items-center justify-center bg-[#080f1d] px-5 text-sm text-[#a9b5ca]">
+      <main className="flex min-h-[100svh] items-center justify-center bg-[#340C14] px-5 text-lg text-[#EBD9DC]">
         <p role="status">Loading your plan…</p>
       </main>
     );
