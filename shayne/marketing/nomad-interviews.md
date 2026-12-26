@@ -7,15 +7,16 @@
 3. Tell me about the last one. Who picked the time?
 4. What did it do to your sleep and the next day?
 5. When did you last say no to a bad time, or want to? What happened?
-6. What do you do now to protect your sleep? Where does it fail?
-7. How do clients book you: a link, email or chat?
-8. Have you tried any app or tool for this? What did you think?
-9. Have you ever paid for something to fix it? What?
+6. When did travel last clash with a booked call? What happened?
+7. What do you do now to protect your sleep? Where does it fail?
+8. How do clients book you: a link, email or chat?
+9. Have you tried any app or tool for this? What did you think?
+10. Have you ever paid for something to fix it? What?
 
 Only now show the idea: "A booking link that closes late slots after a short night, without telling the client why."
 
-10. What would stop you using it?
-11. Would you connect your calendar and tell it how you slept each day?
+11. What would stop you using it?
+12. Would you connect your calendar and tell it how you slept each day?
 
 | Name or initials | Base and client zones | Night calls in 2 weeks | Current fix | Exact quote | OK to quote? |
 |---|---|---|---|---|---|
