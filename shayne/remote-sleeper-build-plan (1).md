@@ -23,7 +23,7 @@
 |---|---|---|
 | Problem and real-world value | 30% | Nomads with clients in many time zones get calls booked across their night. Sleep gets what is left. Talk to 3 to 5 nomads at the venue today and quote them. |
 | Implementation and usability | 30% | A working booking link whose open slots change with your sleep, plus a nightly plan. Real data, no mock features. |
-| Innovation | 20% | Booking tools use fixed working hours. Sleep apps (RISE) only add events. Timeshifter plans around set shifts. Nobody makes the booking link react to sleep. |
+| Innovation | 20% | Booking links usually follow fixed hours. Ours tightens after a bad night and protects sleep across client time zones. Related tools: Lifestack plans your own day from sleep data, Timeshifter plans around shifts, ChronoCal calls itself an energy-aware scheduler (unchecked: open it before submitting). Do not say nobody does this. |
 | Sustainability | 15% | Pilot with Chiang Mai coworking spaces and nomad groups. Free for one link, paid for several clients or teams. |
 | Presentation | 5% | Clear and honest. No polished slides needed. |
 
@@ -45,25 +45,26 @@
 - Sign in with Google and read the user's calendars, so every call, in every client's time zone, is already there.
 - Show the week on one timeline in your local time, with each client's local time beside each call.
 - When a client books through the link, the call is written straight into Google Calendar with a Meet link if possible.
-- Scopes: read events to plan (calendar.readonly or calendar.events.readonly), write only the booked call (calendar.events). Ask for no more.
-- Keep the Google project in Testing mode for the hackathon: add your own account and any judge who wants to try it as test users (up to 100). Publishing for everyone needs Google's verification, which is a post-hackathon step.
+- Scope: calendar.events (read events to plan, write the booked call). Ask for no more.
+- Keep the Google project in Testing mode for the hackathon, with your own account as a test user. The refresh token expires after 7 days in this mode, which covers the demo.
 
 **C. The rules engine (the core)**
-- Protect one unbroken core sleep block each night (default 6 hours minimum, set by the user).
+- Protect one unbroken core sleep block each night (default 7 hours). The user can lower it to 6, labelled as an emergency floor.
 - Rule 1: never offer a slot inside the core sleep block.
 - Rule 2: after a short night (under the user's need), shrink the next day's late slots so the next night is protected.
 - Rule 3: no more than N late calls in a row (default 2).
 - Rule 4: keep a buffer before the sleep block (default 60 minutes, wind-down).
-- Output: tonight's sleep window, meal windows and last-meal time, a nap suggestion before a late call (20 minutes), and a caffeine cutoff (about 8 hours before the sleep window, labelled as a general guide).
+- Output: tonight's sleep window, meal windows and last-meal time, a nap suggestion before a late call (20 minutes), and one caffeine cutoff (about 9 hours before the sleep window, labelled as a general guide). Suggest coffee with a nap only if the planned sleep is at least that far away. Otherwise suggest the nap alone.
 
 **D. The booking link**
 - A public page that shows clients open slots in THEIR time zone.
 - Slots open and close from the rules engine. Clients never see why.
-- Booking adds the call to Google Calendar and re-runs the plan.
+- Booking goes through a server route: check the slot is still free, write the call to Google Calendar, remove the slot, then re-run the plan.
 
 **E. Privacy (say it in the demo)**
-- Sleep and calendar data are processed on the device or in the user's own browser storage.
-- The public link only ever receives the list of open slots, nothing about sleep.
+- Sleep data stays in the user's own browser storage. The browser works out the open slots and sends the server only that list.
+- Calendar reads and writes go through the server, so do not claim calendar data never touches a server.
+- The public link only ever receives the list of open slots, nothing about sleep. Say: "Your sleep data never leaves your device. Clients only see open times."
 
 ---
 
@@ -79,10 +80,10 @@ The order matters: sleep and exercise go in first, then meals and caffeine, then
 | 7:00 AM | Exercise 30 to 45 minutes, then breakfast |
 | 8:30 AM to 12:00 PM | Deep work in about 90 minute blocks, first coffee here |
 | 12:00 PM | Lunch and a short walk |
-| 1:00 to 5:00 PM | Calls and lighter work, last coffee by about 2 PM |
+| 1:00 to 5:00 PM | Calls and lighter work, last coffee by about 1:30 PM |
 | 5:00 to 7:00 PM | Free time, people, early dinner |
 | 9:30 PM | Screens down, wind-down |
-| 10:30 PM to 6:30 AM | 8 hours in bed (target 7 to 9 hours of sleep) |
+| 10:30 PM to 6:30 AM | 8 hours in bed (target at least 7 hours of sleep) |
 
 **Eating**
 - Meals at about the same times each day, eaten while awake and active.
@@ -90,14 +91,17 @@ The order matters: sleep and exercise go in first, then meals and caffeine, then
 - Before a late call: a light snack and water, not a full meal.
 
 **Caffeine**
-- Up to about 400 mg a day for healthy adults (FDA figure), roughly 3 to 4 cups of brewed coffee.
-- First cup after being up a while; last cup about 6 or more hours before bed. A sleep lab study found 400 mg taken 6 hours before bed still cut sleep by over an hour.
-- Before a late call: a small coffee just before a 20 minute nap, so it takes effect on waking.
+- Up to about 400 mg a day for most adults (FDA figure), roughly two to three 12 oz cups of coffee.
+- First cup after being up a while; last cup about 9 hours before bed. A review of 24 studies estimated at least 8.8 hours for one cup. A small lab study (12 people) found 400 mg taken 6 hours before bed cut sleep by over an hour.
+- Before a late call: a 20 minute nap. Add a small coffee just before it only if the planned sleep is at least 9 hours later.
 
 **Evidence to quote (health claims)**
-- Sleep: 7 to 9 hours a night for adults (CDC, American Academy of Sleep Medicine).
-- Exercise: at least 150 minutes of moderate activity a week (WHO).
-- Caffeine and shift work: likely improves performance, low-quality evidence (Cochrane review).
+- Sleep: 7 or more hours a night for adults (American Academy of Sleep Medicine). https://aasm.org/advocacy/position-statements/adult-sleep-duration-health-advisory/
+- Exercise: 150 to 300 minutes of moderate activity a week (WHO). https://www.who.int/europe/news-room/fact-sheets/item/physical-activity
+- Caffeine and shift work: improved performance in trials, but the trials had a high risk of bias (Cochrane review). https://pubmed.ncbi.nlm.nih.gov/20464765/
+- Caffeine limit: https://www.fda.gov/consumers/consumer-updates/spilling-beans-how-much-caffeine-too-much
+- Caffeine timing: https://www.pubmed.gov/36870101/
+- Meal timing (2 to 3 hours before bed) is common advice. We found no official guideline, so do not cite one.
 - Label all numbers in the app as general guidance and estimates, not medical advice.
 
 **Essential daily habits:** fixed wake time, morning daylight, daily movement, regular meals, a coffee cutoff, time with people.
@@ -115,19 +119,16 @@ The order matters: sleep and exercise go in first, then meals and caffeine, then
 
 ## 3. Demo script (3 minutes)
 
-1. **0:00 to 0:30, the problem.** "I live in Chiang Mai. My clients are in LA, London and Sydney. Last week a 2 AM call and a 6 AM call cut my night in half." Show a real messy week.
-2. **0:30 to 1:15, the link.** Open the booking link as a London client. Show the open slots.
-3. **1:15 to 2:00, the twist.** Enter a bad night (4.5 hours). Refresh the link. The late slots close. This is the moment nobody else does.
-4. **2:00 to 2:40, the plan.** Show tonight's sleep window, the nap before the late call and the caffeine cutoff, with the evidence label.
-5. **2:40 to 3:00, after the weekend.** Pilot with Chiang Mai coworking spaces, and what is honestly not validated yet.
+The current script is in `presentation/demo-script.md`. Only say and show what works.
 
 ---
 
 ## 4. Q&A prep
 
-- **"Can't I just set working hours in Calendly?"** Fixed hours don't move after a bad night or a run of late calls. Remote Sleeper's hours move with your sleep.
-- **"Is the health advice proven?"** Caffeine improving shift worker performance has low-quality but positive evidence (Cochrane). The value here is protecting sleep time, and the numbers are labelled estimates.
-- **"What about privacy?"** Sleep data stays with the user. Clients only see open slots.
+- **"Can't I just set working hours in Calendly?"** Fixed hours don't move after a bad night or a run of late calls. Ours do.
+- **"Do other tools do this?"** Some apps plan your day around sleep data, and ChronoCal calls itself an energy-aware scheduler. Check it first and say exactly how we differ.
+- **"Is the health advice proven?"** It is general guidance from published research. The numbers are estimates and we have not tested our own app's effect.
+- **"What about privacy?"** Sleep data stays on the device. Clients only see open times.
 - **"Who pays?"** Freelancers and remote workers with several clients; later, remote teams that want people rested.
 - **"What did you build this weekend?"** List it plainly.
 
@@ -151,13 +152,14 @@ The order matters: sleep and exercise go in first, then meals and caffeine, then
 
 ## 6. Stack (simplest that works)
 
-- One web app (HTML, CSS, JavaScript), works on a phone browser.
-- Google sign-in and the Google Calendar API from the browser (Google Identity Services token), so calendar data is never stored on a server of ours.
-- Free/busy plus your own sleep rules decide the open slots; a small backend stores only that open-slot list for the public link.
+- One Next.js web app (the repo started from create-next-app), works on a phone browser.
+- Server routes hold the owner's Google refresh token and do all calendar reads and writes, so clients can book from their own device. Scope: calendar.events. Keep secrets in environment variables.
+- The owner's page is protected (a password is enough for the demo).
+- Calendar events plus your sleep rules decide the open slots; a small server store keeps the open-slot list for the public link.
 - Data in the browser's local storage for the user side.
 - The public booking page reads only the open-slot list.
 - Time zones handled with the browser's built-in Intl API.
-- Skip logins, payments and health-app integration unless everything else is done.
+- Skip user accounts, payments and health-app integration unless everything else is done.
 
 ---
 
@@ -170,6 +172,6 @@ The order matters: sleep and exercise go in first, then meals and caffeine, then
 - [ ] Problem, with quotes from nomads interviewed today
 - [ ] What works now, and what is not validated yet
 - [ ] Evidence note and "not medical advice"
-- [ ] What was built this weekend, and anything reused
+- [ ] What was built this weekend, and anything reused (including the create-next-app template)
 - [ ] Link to the working app and the demo video
 - [ ] Plan after the hackathon (coworking pilot)
