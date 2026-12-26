@@ -158,8 +158,20 @@ body {
   font-size: 10px;
 }
 
+/* Four rows to an hour, with a line only on the hour. */
 .sleep-calendar .fc .fc-timegrid-slot {
-  height: 28px;
+  height: 7px;
+  font-size: 0;
+  line-height: 0;
+}
+
+.sleep-calendar .fc .fc-timegrid-slot-minor {
+  border-top-style: none;
+}
+
+/* The label hangs out of its row, so hour rows aren't taller than the rest. */
+.sleep-calendar .fc .fc-timegrid-slot-label-frame {
+  height: 0;
 }
 
 /* Hour labels sit on their line. */
@@ -175,6 +187,7 @@ body {
   padding: 0 8px;
   color: #444746;
   font-size: 10px;
+  line-height: 1.5;
 }
 
 .sleep-calendar .fc .fc-timegrid-slots tr:first-child .fc-timegrid-slot-label-cushion {

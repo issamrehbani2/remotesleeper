@@ -1,7 +1,7 @@
 // Typed entry point to the plain JavaScript planner in ./planner.
 import { advise as adviseJs } from "./planner/advice.js";
 import { applyFollowUp as applyJs, describeHistory as describeJs, followUps as followUpsJs } from "./planner/followups.js";
-import { desiredBlocks as desiredJs, planWeek as planWeekJs, sleepLength as sleepLengthJs, summarize as summarizeJs } from "./planner/plan.js";
+import { blockId as blockIdJs, placementProblem as placementProblemJs, desiredBlocks as desiredJs, planWeek as planWeekJs, sleepLength as sleepLengthJs, summarize as summarizeJs } from "./planner/plan.js";
 import { makeSample as makeSampleJs, sampleSource as sampleSourceJs, SAMPLE_SETTINGS as SAMPLE } from "./planner/sample.js";
 import * as time from "./planner/time.js";
 
@@ -14,6 +14,8 @@ export type PlannerEvent = {
   status: "fixed" | "pending";
   others: { email: string; name: string }[];
   canMove: boolean;
+  /** Yours to change. Unlike canMove, it may have guests. */
+  canEdit: boolean;
   private: boolean;
   link: string | null;
 };
@@ -48,12 +50,17 @@ export type Settings = {
   otherCalendar?: boolean;
 };
 
+export type Times = { start: number; end: number };
+export type Placed = Record<string, Times>;
+
 export type PlanState = {
   settings: Settings;
   /** Chosen bedtime, in minutes after the evening's midnight. Null until accepted. */
   window: number | null;
   kept?: Record<string, string>;
   dismissed?: Record<string, true>;
+  /** Blocks the user moved by hand, by block id. */
+  placed?: Placed;
 };
 
 export type CalendarData = {
@@ -65,6 +72,15 @@ export type CalendarData = {
   blocks: Block[];
 };
 
+/** A new event when there is no id. Otherwise only the given parts change. */
+export type EventChange = {
+  id?: string;
+  title?: string;
+  times?: { start: number; end: number };
+  /** Email the guests about it. */
+  notify: boolean;
+};
+
 export type Source = {
   sample: boolean;
   load(options?: { history?: boolean }): Promise<CalendarData>;
@@ -72,6 +88,8 @@ export type Source = {
   range?(from: number, to: number): Promise<PlannerEvent[]>;
   sync(desired: Block[]): Promise<void>;
   move(id: string, start: number, end: number): Promise<void>;
+  saveEvent(change: EventChange): Promise<void>;
+  deleteEvent(id: string, notify: boolean): Promise<void>;
   accept?(id: string): Promise<void>;
   remove(): Promise<number>;
 };
@@ -89,7 +107,7 @@ export type Night = {
 export type Move = { id: string; start: number; end: number; from: { start: number; end: number } };
 
 export type AdviceAction = {
-  do: "protect" | "move" | "nap" | "keep" | "copy" | "open" | "dismiss" | "accept";
+  do: "protect" | "move" | "nap" | "keep" | "copy" | "open" | "dismiss" | "accept" | "release";
   label: string;
   primary?: boolean;
   quiet?: boolean;
@@ -150,6 +168,7 @@ export const planWeek = planWeekJs as unknown as (
   target: number,
   events: PlannerEvent[],
   settings: Settings,
+  placed?: Placed,
 ) => Night[];
 
 export const desiredBlocks = desiredJs as unknown as (
@@ -157,7 +176,16 @@ export const desiredBlocks = desiredJs as unknown as (
   events: PlannerEvent[],
   settings: Settings,
   now: number,
+  placed?: Placed,
 ) => Block[];
+
+export const blockId = blockIdJs as (block: Pick<Block, "nightDate" | "type">) => string;
+export const placementProblem = placementProblemJs as unknown as (
+  block: Block,
+  times: Times,
+  now: number,
+  zone: string,
+) => string | null;
 
 export const summarize = summarizeJs as (nights: Night[]) => { average: number; short: number };
 export const sleepLength = sleepLengthJs as unknown as (settings: Settings) => number;

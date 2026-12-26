@@ -1,12 +1,31 @@
 "use client";
 
 import dayGridPlugin from "@fullcalendar/daygrid";
-import interactionPlugin from "@fullcalendar/interaction";
+import interactionPlugin, { type DateClickArg, type EventResizeDoneArg } from "@fullcalendar/interaction";
 import FullCalendar from "@fullcalendar/react";
 import timeGridPlugin from "@fullcalendar/timegrid";
-import type { DatesSetArg, DayHeaderContentArg, EventClickArg, EventContentArg, EventInput } from "@fullcalendar/core";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { dateKey, minuteOfDay, timeLabel, type Block, type PlannerEvent } from "../lib/sleepPlanner";
+import type {
+  DateSelectArg,
+  DatesSetArg,
+  DayHeaderContentArg,
+  EventClickArg,
+  EventContentArg,
+  EventDropArg,
+  EventInput,
+} from "@fullcalendar/core";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  blockId,
+  dateKey,
+  minuteOfDay,
+  wallTime,
+  type Block,
+  type EventChange,
+  type Placed,
+  type PlannerEvent,
+  type Times,
+} from "../lib/sleepPlanner";
+import EventDialog, { type OpenEvent } from "./EventDialog";
 
 const calendarPlugins = [dayGridPlugin, timeGridPlugin, interactionPlugin];
 
@@ -38,6 +57,15 @@ function wallClock(ms: number, zone: string) {
   const minute = String(minutes % 60).padStart(2, "0");
   return `${dateKey(ms, zone)}T${hour}:${minute}:00`;
 }
+
+// The other way: a spot on the grid, read as clock time in the plan's zone.
+function fromGrid(date: Date, zone: string) {
+  const two = (value: number) => String(value).padStart(2, "0");
+  const key = `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())}`;
+  return wallTime(key, date.getHours() * 60 + date.getMinutes(), zone);
+}
+
+const HOUR = 3_600_000;
 
 const month = (date: Date, style: "short" | "long" = "long") => date.toLocaleString("en-US", { month: style });
 
@@ -152,13 +180,20 @@ type SleepCalendarProps = {
   /** Shows an "Open in Google Calendar" link. Only for a real calendar. */
   googleLink: boolean;
   onRangeChange?: (start: Date, end: Date) => void;
+  busy: boolean;
+  /** Events must not change while one is being dragged or resized. */
+  onDragging: (dragging: boolean) => void;
+  /** Both resolve to an error message, or null once saved. */
+  onSave: (change: EventChange) => Promise<string | null>;
+  onDelete: (id: string, notify: boolean) => Promise<string | null>;
+  /** Blocks the user has moved, which can go back to the suggested time. */
+  placed?: Placed;
+  onMoveBlock: (block: Block, times: Times | null) => Promise<string | null>;
   /** Shown above the grid, for example when the sign-in has expired. */
   banner?: React.ReactNode;
   /** The side panel to the right of the grid. */
   children?: React.ReactNode;
 };
-
-type Selected = { title: string; time: string; link: string | null };
 
 const pill =
   "inline-flex h-9 items-center rounded-full border border-[#747775] px-4 text-sm font-medium hover:bg-[#e9eef6] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0b57d0]";
@@ -172,6 +207,12 @@ export default function SleepCalendar({
   now,
   googleLink,
   onRangeChange,
+  busy,
+  onDragging,
+  onSave,
+  onDelete,
+  placed,
+  onMoveBlock,
   banner,
   children,
 }: SleepCalendarProps) {
@@ -183,7 +224,8 @@ export default function SleepCalendar({
   const [view, setView] = useState(isMobile ? "timeGridDay" : "timeGridWeek");
   const [shown, setShown] = useState<{ start: Date; end: Date } | null>(null);
   const [hidden, setHidden] = useState<Partial<Record<Layer, boolean>>>({});
-  const [selected, setSelected] = useState<Selected | null>(null);
+  const [selected, setSelected] = useState<OpenEvent | null>(null);
+  const close = useCallback(() => setSelected(null), []);
   const [today] = useState(() => wallClock(now, zone));
   const [offset] = useState(
     () =>
@@ -191,12 +233,6 @@ export default function SleepCalendar({
         .formatToParts(now)
         .find((part) => part.type === "timeZoneName")?.value ?? "",
   );
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setSelected(null);
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
 
   // The grid changes width when the side list opens, without a window resize.
   useEffect(() => {
@@ -215,7 +251,8 @@ export default function SleepCalendar({
           start: wallClock(event.start, zone),
           end: wallClock(event.end, zone),
           ...COLORS[event.status === "pending" ? "pending" : "meeting"],
-          extendedProps: { from: event.start, to: event.end, link: event.link },
+          editable: event.canEdit,
+          extendedProps: { event },
         })),
       ...blocks
         .filter((block) => !hidden[block.type === "sleep" ? "sleep" : "extra"])
@@ -225,10 +262,13 @@ export default function SleepCalendar({
           start: wallClock(block.start, zone),
           end: wallClock(block.end, zone),
           ...COLORS[block.type],
-          extendedProps: { from: block.start, to: block.end, link: null },
+          editable: block.start > now,
+          // The others are too short to grab by an edge.
+          durationEditable: block.start > now && block.type === "sleep",
+          extendedProps: { block },
         })),
     ],
-    [events, blocks, zone, hidden],
+    [events, blocks, zone, hidden, now],
   );
 
   const googleUrl = shown
@@ -240,17 +280,83 @@ export default function SleepCalendar({
     setTitle(rangeTitle(type, currentStart, currentEnd));
     setView(type);
     setShown({ start: currentStart, end: currentEnd });
-    onRangeChange?.(info.start, info.end);
+    onRangeChange?.(new Date(fromGrid(info.start, zone)), new Date(fromGrid(info.end, zone)));
   }
 
   function handleEventClick(info: EventClickArg) {
     info.jsEvent.preventDefault();
-    const { from, to, link } = info.event.extendedProps;
-    setSelected({
-      title: info.event.title,
-      time: `${timeLabel(from, zone)} to ${timeLabel(to, zone)}`,
-      link,
-    });
+    const { event, block } = info.event.extendedProps as { event?: PlannerEvent; block?: Block };
+    if (event) setSelected(openEvent(event));
+    else if (block) {
+      setSelected({
+        id: blockId(block),
+        block,
+        placed: placed?.[blockId(block)] !== undefined,
+        title: BLOCK_TITLES[block.type],
+        start: block.start,
+        end: block.end,
+        canEdit: block.start > now,
+        repeats: false,
+        guests: 0,
+        link: null,
+        note: block.start > now ? undefined : "This has already started.",
+      });
+    }
+  }
+
+  function openEvent(event: PlannerEvent): OpenEvent {
+    return {
+      id: event.id,
+      title: event.title,
+      start: event.start,
+      end: event.end,
+      canEdit: event.canEdit,
+      repeats: event.seriesId !== null,
+      guests: event.others.length,
+      link: event.link,
+      note: event.canEdit ? undefined : "Only the organizer can change this event.",
+    };
+  }
+
+  function openNew(start: number, end = start + HOUR) {
+    setSelected({ title: "", start, end, canEdit: true, repeats: false, guests: 0, link: null });
+  }
+
+  // A day in month view has no time, so start at 9am.
+  function openDay(date: Date) {
+    openNew(fromGrid(new Date(date.getFullYear(), date.getMonth(), date.getDate(), 9), zone));
+  }
+
+  function handleCreate() {
+    const current = new Date(today);
+    if (shown && (current < shown.start || current >= shown.end)) openDay(shown.start);
+    else openNew(Math.ceil(now / HOUR) * HOUR);
+  }
+
+  function handleDateClick(info: DateClickArg) {
+    if (info.allDay) openDay(info.date);
+    else openNew(fromGrid(info.date, zone));
+  }
+
+  function handleSelect(info: DateSelectArg) {
+    api()?.unselect();
+    if (info.allDay) openDay(info.start);
+    else openNew(fromGrid(info.start, zone), fromGrid(info.end, zone));
+  }
+
+  async function handleMoved(info: EventDropArg | EventResizeDoneArg) {
+    const { event, block } = info.event.extendedProps as { event?: PlannerEvent; block?: Block };
+    if (busy || !info.event.start || !info.event.end) return info.revert();
+    const times = { start: fromGrid(info.event.start, zone), end: fromGrid(info.event.end, zone) };
+    if (block && (await onMoveBlock(block, times))) info.revert();
+    if (!event) return;
+    // Guests would get an email, so ask before saving a drag.
+    if (googleLink && event.others.length > 0) {
+      info.revert();
+      setSelected({ ...openEvent(event), ...times, saved: { start: event.start, end: event.end } });
+      return;
+    }
+    if (await onSave({ id: event.id, times, notify: false })) info.revert();
   }
 
   const api = () => calendarRef.current?.getApi();
@@ -272,6 +378,9 @@ export default function SleepCalendar({
           <path d="M19 10a8 8 0 1 0 5 12 7 7 0 0 1-5-12Z" fill="#fff" />
         </svg>
         <p className="mr-4 whitespace-nowrap text-[22px] text-[#444746]">Remote Sleeper</p>
+        <button type="button" onClick={handleCreate} className={pill}>
+          + Create
+        </button>
         <button type="button" onClick={() => api()?.today()} className={pill}>
           Today
         </button>
@@ -345,7 +454,10 @@ export default function SleepCalendar({
               eventMinHeight={12}
               scrollTime="00:00:00"
               scrollTimeReset={false}
-              slotDuration="01:00:00"
+              // A grabbed event jumps to the middle of its row, so rows are as
+              // small as the drag steps. Only the hour lines are drawn.
+              slotDuration="00:15:00"
+              slotLabelInterval="01:00:00"
               slotLabelFormat={{ hour: "numeric", hour12: true }}
               eventTimeFormat={{ hour: "numeric", minute: "2-digit", omitZeroMinute: true, meridiem: "short" }}
               defaultRangeSeparator=" – "
@@ -353,6 +465,20 @@ export default function SleepCalendar({
               events={calendarEvents}
               datesSet={handleDatesSet}
               eventClick={handleEventClick}
+              // A click adds an hour. Dragging picks the length.
+              dateClick={handleDateClick}
+              selectable
+              selectMirror
+              selectMinDistance={5}
+              select={handleSelect}
+              snapDuration="00:15:00"
+              eventResizableFromStart
+              eventDragStart={() => onDragging(true)}
+              eventDragStop={() => onDragging(false)}
+              eventResizeStart={() => onDragging(true)}
+              eventResizeStop={() => onDragging(false)}
+              eventDrop={handleMoved}
+              eventResize={handleMoved}
               dayHeaderContent={dayHeader}
               eventContent={eventContent}
               // Month view draws filled bars, not outlined dots.
@@ -365,39 +491,17 @@ export default function SleepCalendar({
       </div>
 
       {selected && (
-        <div
-          role="presentation"
-          onClick={() => setSelected(null)}
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/20 p-4 sm:items-center"
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="calendar-event-title"
-            onClick={(event) => event.stopPropagation()}
-            className="w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl"
-          >
-            <h2 id="calendar-event-title" className="text-[22px]">
-              {selected.title}
-            </h2>
-            <p className="mt-2 text-sm text-[#444746]">{selected.time}</p>
-            {selected.link && (
-              <a
-                href={selected.link}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-3 inline-block text-sm font-medium text-[#0b57d0] underline"
-              >
-                Open in Google Calendar ↗
-              </a>
-            )}
-            <div className="mt-4 flex justify-end">
-              <button type="button" autoFocus onClick={() => setSelected(null)} className={pill}>
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
+        <EventDialog
+          key={`${selected.id}-${selected.start}`}
+          event={selected}
+          zone={zone}
+          busy={busy}
+          emailsGuests={googleLink}
+          onSave={(change) => (selected.block ? onMoveBlock(selected.block, change.times!) : onSave(change))}
+          onDelete={onDelete}
+          onReset={selected.block && selected.placed ? () => onMoveBlock(selected.block!, null) : undefined}
+          onClose={close}
+        />
       )}
     </div>
   );
