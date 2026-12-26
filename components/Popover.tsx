@@ -121,7 +121,7 @@ export default function Popover({ label, anchor, below = false, takeFocus = fals
       className={`fixed z-30 w-full text-white outline-none max-md:inset-x-0 max-md:bottom-0 md:w-[384px] ${hidden ? "hidden" : ""}`}
     >
       <span ref={tail} aria-hidden="true" className="absolute hidden h-5 w-5 -translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[4px] bg-[#340C14]" />
-      <div className="relative max-h-[60svh] overflow-y-auto rounded-t-[22px] bg-[#340C14] p-5 text-[17px] leading-snug shadow-[0_18px_50px_rgba(29,6,11,.45)] md:max-h-[calc(100svh-24px)] md:rounded-[18px]">
+      <div className={`relative max-h-[60svh] overflow-y-auto rounded-t-[22px] bg-[#340C14] p-5 text-[17px] leading-snug shadow-[0_18px_50px_rgba(29,6,11,.45)] md:rounded-[18px] ${below ? "md:max-h-[calc(100svh-160px)]" : "md:max-h-[calc(100svh-24px)]"}`}>
         <button
           type="button"
           aria-label="Close"

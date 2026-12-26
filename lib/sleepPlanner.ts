@@ -1,11 +1,15 @@
 // Typed entry point to the plain JavaScript planner in ./planner.
 import { advise as adviseJs, isProtected as isProtectedJs } from "./planner/advice.js";
 import { CONFIG } from "./planner/config.js";
+import { dayOptions as dayOptionsJs, daySchedule as dayScheduleJs, stillFree as stillFreeJs, TITLES } from "./planner/dayoptions.js";
+import { findFix as findFixJs, kindOf as kindOfJs } from "./planner/fix.js";
 import { applyFollowUp as applyJs, describeHistory as describeJs, followUps as followUpsJs } from "./planner/followups.js";
-import { blockId as blockIdJs, clockTimes as clockTimesJs, placementProblem as placementProblemJs, desiredBlocks as desiredJs, planWeek as planWeekJs, sleepLength as sleepLengthJs, summarize as summarizeJs } from "./planner/plan.js";
+import { followPlan as followPlanJs, savedPlan as savedPlanJs, withPlan as withPlanJs } from "./planner/follow.js";
+import { blockChanges as blockChangesJs, blockId as blockIdJs, clockTimes as clockTimesJs, lengthLabel as lengthLabelJs, placementProblem as placementProblemJs, sleepLength as sleepLengthJs, summarize as summarizeJs } from "./planner/plan.js";
 import { makeSample as makeSampleJs, sampleSource as sampleSourceJs, SAMPLE_SETTINGS as SAMPLE } from "./planner/sample.js";
 import { freeSlots as freeSlotsJs } from "./planner/slots.js";
 import * as time from "./planner/time.js";
+import type { DayRequest, OptionType } from "./suggest";
 
 export type PlannerEvent = {
   id: string;
@@ -20,11 +24,22 @@ export type PlannerEvent = {
   canEdit: boolean;
   private: boolean;
   link: string | null;
+  /** It has a location or a video link. */
+  place?: boolean;
+  /** The time zone it was made in. */
+  zone?: string | null;
+  /** Set for a suggestion the user accepted, or a workout and the like of their own. */
+  activity?: OptionType;
 };
 
 export type Block = {
   id?: string;
+  /** Naps are no longer planned. Old ones are read so they can be cleaned up. */
   type: "sleep" | "wind-down" | "nap";
+  /** 2 and up for "Back to sleep", after a meeting. */
+  part?: number;
+  /** Still exactly where the app put it. */
+  untouched?: boolean;
   nightDate: string;
   title?: string;
   description?: string;
@@ -47,19 +62,20 @@ export type Settings = {
   important: string[];
   marks: Record<string, "movable" | "fixed">;
   zone: string;
-  naps?: string[];
   moveLate?: boolean;
   otherCalendar?: boolean;
 };
 
 export type Times = { start: number; end: number };
-export type Placed = Record<string, Times>;
+/** `auto` is an earlier bedtime from "Fix my day", used only as long as it is needed. */
+export type Placed = Record<string, Times & { auto?: boolean }>;
 
 export type PlanState = {
   settings: Settings;
-  /** Chosen bedtime, in minutes after the evening's midnight. Null until accepted. */
+  /** Null until the user has saved their sleep. The times come from the usual sleep in the settings. */
   window: number | null;
-  kept?: Record<string, string>;
+  /** Where the other person in a meeting is, by event or series. */
+  zones?: Record<string, string>;
   dismissed?: Record<string, true>;
   /** Blocks the user moved by hand, by block id. */
   placed?: Placed;
@@ -77,8 +93,13 @@ export type CalendarData = {
   history: PlannerEvent[];
   blocks: Block[];
   /** Everything that takes up time, including all-day events the planner skips. */
-  busy?: { start: number; end: number }[];
+  busy?: { start: number; end: number; ours?: boolean }[];
+  /** Accepted suggestions. Kept apart from the events, so the sleep planner never sees them as meetings. */
+  activities?: PlannerEvent[];
 };
+
+/** An accepted suggestion, to put in the calendar. */
+export type Activity = { type: OptionType; title: string; start: number; end: number };
 
 /** A new event when there is no id. Otherwise only the given parts change. */
 export type EventChange = {
@@ -97,6 +118,8 @@ export type Source = {
   sync(desired: Block[]): Promise<void>;
   move(id: string, start: number, end: number): Promise<void>;
   saveEvent(change: EventChange): Promise<void>;
+  /** Adds it once: a second call for the same activity and time does nothing. */
+  addActivity?(activity: Activity): Promise<void>;
   deleteEvent(id: string, notify: boolean): Promise<void>;
   accept?(id: string): Promise<void>;
   remove(): Promise<number>;
@@ -106,27 +129,29 @@ export type Night = {
   key: string;
   start: number;
   end: number;
+  /** All pieces together. */
   hours: number;
-  full: boolean;
+  pieces: { start: number; end: number; late?: boolean }[];
+  /** In minutes: what meetings took, and what couldn't be fitted in again. */
+  cost: number;
+  missing: number;
+  summary: string | null;
   short: boolean;
-  moved: boolean;
   /** Only "protected" is long enough, clear of meetings and saved in the calendar. */
-  state: "protected" | "short" | "clash" | "unsaved" | "open";
+  state: "protected" | "short" | "unsaved" | "open";
 };
 
 export type Move = { id: string; start: number; end: number; from: { start: number; end: number } };
 
 export type AdviceAction = {
-  do: "protect" | "move" | "nap" | "keep" | "copy" | "open" | "dismiss" | "accept" | "release" | "tonight";
+  do: "protect" | "copy" | "open" | "dismiss" | "accept" | "tonight";
   label: string;
   primary?: boolean;
   quiet?: boolean;
   window?: number;
   /** The bedtime to use when protecting a single night. */
   bedtime?: number;
-  groups?: { title: string; moves: Move[] }[];
   night?: string;
-  signature?: string;
   text?: string;
   url?: string;
   key?: string;
@@ -142,9 +167,7 @@ export type Preview = {
   /** Where they would go. */
   moves: (Move & { title: string })[];
   /** The sleep that would follow. */
-  sleep: { key: string; start: number; end: number }[];
-  /** A nap that would be added. */
-  nap?: Times;
+  sleep: { key: string; start: number; end: number; part?: number }[];
 };
 
 /** Something only the user can settle. The open one is drawn in the calendar. */
@@ -171,7 +194,8 @@ export type Tonight = {
   /** These are the suggested times. Nothing is saved yet. */
   suggested: boolean;
   state: Night["state"];
-  steps: { id: "coffee" | "calls" | "list" | "sleep" | "wake"; at: number; label: string; note?: string }[];
+  summary: string | null;
+  steps: { id: string; at: number; label: string; note?: string }[];
 };
 
 export type Advice = {
@@ -179,12 +203,10 @@ export type Advice = {
   nights: Night[];
   decisions: Decision[];
   tonight: Tonight | null;
-  /** Habits around the sleep itself, such as a nap. */
-  around: { id: string; label: string; time: string }[];
 };
 
 export type FollowUp = {
-  id: "zone" | "quiet" | "people" | "repeating" | "bedtime" | "late";
+  id: "zone" | "quiet" | "bedtime" | "late";
   text: string;
   hint?: string;
   kind: "one" | "many";
@@ -197,6 +219,31 @@ export const advise = adviseJs as unknown as (input: {
   state: PlanState;
   data: CalendarData & { sample?: boolean };
 }) => Advice;
+
+/** One complete fix for one day. */
+export type Fix = {
+  /** The night it is about. */
+  key: string;
+  /** Minutes of sleep, and the number of clashes. */
+  before: { minutes: number; clashes: number };
+  after: { minutes: number; clashes: number };
+  /** False when only asking someone is left. */
+  better: boolean;
+  moves: (Move & { title: string })[];
+  /** The sleep that follows. Empty when it stays the same. */
+  pieces: { start: number; end: number }[];
+  placed: Placed;
+  /** That night's sleep goes in the calendar too. */
+  save: boolean;
+  window: number;
+  /** A meeting only other people can agree to move. */
+  ask: { id: string; mark: string; title: string; name: string; zone: string | null; times: Times[]; lines: string[]; text: string; after: { minutes: number; clashes: number } } | null;
+  /** Other days with something to fix. */
+  more: number;
+};
+export const findFix = findFixJs as unknown as (input: DayInput) => Fix | null;
+/** "fixed" never moves by itself, "flexible" is the user's own task, "ours" a gym, walk and so on. */
+export const kindOf = kindOfJs as unknown as (event: PlannerEvent, marks?: Settings["marks"]) => "fixed" | "flexible" | "ours";
 
 export const isProtected = isProtectedJs as unknown as (state: PlanState, key: string) => boolean;
 
@@ -217,21 +264,19 @@ export const applyFollowUp = applyJs as unknown as (
 
 export const describeHistory = describeJs as unknown as (history: PlannerEvent[], settings: Settings) => string;
 
-export const planWeek = planWeekJs as unknown as (
-  keys: string[],
-  target: number,
-  events: PlannerEvent[],
-  settings: Settings,
-  placed?: Placed,
-) => Omit<Night, "state">[];
-
-export const desiredBlocks = desiredJs as unknown as (
-  nights: Omit<Night, "state">[],
-  events: PlannerEvent[],
-  settings: Settings,
+type Followed = Pick<CalendarData, "now" | "nights" | "events" | "blocks">;
+/** What to write when the user saves the plan. */
+export const savedPlan = savedPlanJs as unknown as (state: PlanState, data: Followed) => Block[];
+/** What to write by itself after a change, or null when the calendar is up to date. */
+export const followPlan = followPlanJs as unknown as (state: PlanState, data: Followed) => Block[] | null;
+export const withPlan = withPlanJs as unknown as (data: CalendarData, plan: Block[] | null) => CalendarData;
+export const blockChanges = blockChangesJs as unknown as (
+  desired: Block[],
+  existing: Block[],
   now: number,
-  placed?: Placed,
-) => Block[];
+) => { create: Block[]; update: { id?: string; block: Block }[]; remove: Block[] };
+/** "1h 15m" */
+export const lengthLabel = lengthLabelJs as (minutes: number) => string;
 
 /** Start times of the free half hours a client can book. */
 export const freeSlots = freeSlotsJs as unknown as (input: {
@@ -241,7 +286,14 @@ export const freeSlots = freeSlotsJs as unknown as (input: {
   now: number;
 }) => number[];
 
-export const blockId = blockIdJs as (block: Pick<Block, "nightDate" | "type">) => string;
+export type DayInput = { state: PlanState; data: CalendarData };
+/** The times a day suggestion may use, with what it was based on. */
+export const dayOptions = dayOptionsJs as unknown as (input: DayInput & { day: string }) => DayRequest;
+export const daySchedule = dayScheduleJs as unknown as (input: DayInput & { day: string }) => string;
+export const stillFree = stillFreeJs as unknown as (item: Times, day: string, input: DayInput) => boolean;
+export const SUGGESTION_TITLES = TITLES as Record<OptionType, string>;
+
+export const blockId = blockIdJs as (block: Pick<Block, "nightDate" | "type" | "part">) => string;
 export const clockTimes = clockTimesJs as unknown as (block: Block, start: number, end: number, zone: string) => Times;
 export const placementProblem = placementProblemJs as unknown as (
   block: Block,

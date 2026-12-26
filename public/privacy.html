@@ -39,11 +39,11 @@ a:hover{color:#fff}
 <header><a class="brand" href="/"><i aria-hidden="true"></i>Remote Sleeper</a></header>
 <main>
 <h1>Privacy</h1>
-<p class="lead">Your calendar is read in your browser. We only save something online if you make a booking link.</p>
+<p class="lead">Your calendar is read in your browser. Some details go online only if you make a booking link or turn on AI suggestions.</p>
 
 <section>
 <h2>What we read</h2>
-<p>When you connect Google Calendar, the app reads events from your main calendar: titles, times, guests and your replies. Google sends other event details too. We use a few, such as whether an event is private, and ignore the rest.</p>
+<p>When you connect Google Calendar, the app reads events from your main calendar: titles, times, guests and your replies. Google sends other event details too. We use a few, such as whether an event is private, has a location or video link, and its time zone. We ignore the rest.</p>
 <p>We use this to find late meetings, plan your sleep and work out when you're free. To start, we look at the last 4 weeks and about the next week. If you open other weeks, we read those too. While the app is open, it keeps checking for changes.</p>
 <p>Google's permission covers viewing and editing events on all your calendars. The app only uses your main one.</p>
 </section>
@@ -52,7 +52,9 @@ a:hover{color:#fff}
 <h2>What we add or change</h2>
 <p>Only what you choose, when you choose it:</p>
 <ul>
-<li>Sleep blocks, naps, and a short to-do list reminder before bed. The reminder lists the next day's events. We mark all of these private.</li>
+<li>Sleep blocks and a short to-do list reminder before bed. The reminder lists the next day's events. We mark all of these private. Once you have saved your sleep, we move those blocks for you when a meeting changes, and may add a "Back to sleep" block after it.</li>
+<li>Day suggestions you accept, such as a walk or a coffee. Until then they are only drawn in the app. We mark them private and add a reminder. </li>
+<li>"Fix my day" suggests new times for your own tasks and activities. Nothing moves until you click it. Events with guests are never moved: you get a message to copy and send yourself.</li>
 <li>Events you create, edit, move or delete in the app. If an event has guests, we tell you before Google emails them.</li>
 </ul>
 </section>
@@ -60,23 +62,26 @@ a:hover{color:#fff}
 <section>
 <h2>What stays in your browser</h2>
 <ul>
-<li><b>Your calendar events</b> are held in memory while the app is open. We don't save a copy.</li>
+<li><b>Your calendar events</b> are held in memory while the app is open. We don't save a copy. If AI suggestions are on, your busy times for today and tomorrow are sent out, as described below.</li>
 <li><b>Your Google sign-in pass</b> is kept in this tab for a moment (sessionStorage) while the app opens, then only in memory. It is never sent to our server.</li>
-<li><b>Your answers and sleep plan</b> are saved in this browser (localStorage). This includes the email addresses of people you mark as important.</li>
+<li><b>Your answers and sleep plan</b> are saved in this browser (localStorage).</li>
+<li><b>Your AI choice</b> (on or off), the last suggestions, the ones you rejected and a scrambled code of your schedule are saved in this browser. The code tells us when something changed.</li>
 <li><b>Your chosen city</b> and your <b>booking link details</b> are saved in this browser too.</li>
 </ul>
 </section>
 
 <section>
 <h2>What goes online</h2>
-<p>Only if you make a booking link. Then we save your <b>name, email, free times</b> and when they were last updated in an online store, so your link stays up to date.</p>
+<p><b>If you make a booking link,</b> we save your <b>name, email, free times</b> and when they were last updated in an online store, so your link stays up to date.</p>
 <p>Anyone with your link can see these. They can't see your meetings or your sleep plan. The saved copy is deleted 7 days after its last update.</p>
 <p>If you book a call with someone, your booking is made in your own Google Calendar. We don't save who you are or which time you picked.</p>
+<p><b>If you turn on AI suggestions,</b> we send these to Google Gemini, through our server, for today and tomorrow: your busy times, your planned sleep, and the free times we could suggest. Turning it on is a choice we ask for once. After that it works by itself: when you open the app and your schedule has changed, and again when a meeting is added, moved or deleted while the app is open. It sends at most once a minute.</p>
+<p>We don't send event titles, guests, names, emails or notes. Our server doesn't save what it sends. We use the free version of Gemini, so Google may use this data to improve its products, and people at Google may read it. See <a href="https://ai.google.dev/gemini-api/terms">Google's Gemini terms</a>. You can turn it off at any time with the "AI" button in the app. While it is off, nothing is sent to Gemini.</p>
 </section>
 
 <section>
 <h2>Selling and sharing</h2>
-<p>The app has no ads and no tracking tools, and nothing in it sells your data. Your data goes only to Google, to our online store, and to people who have your booking link, as described above.</p>
+<p>The app has no ads and no tracking tools, and nothing in it sells your data. Your data goes only to Google (your calendar, and Gemini if you use it), to our online store, and to people who have your booking link, as described above.</p>
 </section>
 
 <section>

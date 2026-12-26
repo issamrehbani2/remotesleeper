@@ -6,7 +6,7 @@ import { clockTimes, dateKey, dayLabel, hoursLabel, minuteOfDay, parseClock, tim
 export type OpenEvent = {
   /** Missing for an event that doesn't exist yet. */
   id?: string;
-  /** Set for a sleep, to-do list or nap block. Only its times can change. */
+  /** Set for a sleep or to-do list block. Only its times can change. */
   block?: Block;
   /** The user has moved this block from its suggested time. */
   placed?: boolean;
@@ -20,6 +20,10 @@ export type OpenEvent = {
   guests: number;
   link: string | null;
   note?: string;
+  /** Whether "Fix my day" may move it. Missing when the user can't choose. */
+  flexible?: boolean;
+  /** What that choice is saved under. */
+  mark?: string;
 };
 
 type EventDialogProps = {
@@ -33,6 +37,8 @@ type EventDialogProps = {
   onDelete: (id: string, notify: boolean) => Promise<string | null>;
   /** Puts a moved block back at its suggested time. */
   onReset?: () => Promise<string | null>;
+  /** "Can move" or "Can't move" was chosen. */
+  onMark?: (mark: string, flexible: boolean) => void;
   onClose: () => void;
 };
 
@@ -58,7 +64,7 @@ const plain = `${pill} border border-[#747775] hover:bg-[#e9eef6]`;
 const input =
   "min-h-11 w-full rounded-lg border border-[#747775] bg-white px-3 text-base text-[#1f1f1f] [color-scheme:light] focus-visible:outline-2 focus-visible:outline-[#0b57d0]";
 
-export default function EventDialog({ event, zone, busy, emailsGuests, onSave, onDelete, onReset, onClose }: EventDialogProps) {
+export default function EventDialog({ event, zone, busy, emailsGuests, onSave, onDelete, onReset, onMark, onClose }: EventDialogProps) {
   const [title, setTitle] = useState(event.title);
   const { block } = event;
   // A block belongs to a night, so it only needs clock times. Its night gives the date.
@@ -67,6 +73,7 @@ export default function EventDialog({ event, zone, busy, emailsGuests, onSave, o
   const [end, setEnd] = useState(() => show(event.end));
   const [length, setLength] = useState(event.end - event.start);
   const [confirming, setConfirming] = useState(false);
+  const [flexible, setFlexible] = useState(event.flexible);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -147,7 +154,7 @@ export default function EventDialog({ event, zone, busy, emailsGuests, onSave, o
               submit();
             }}
           >
-            <h2 className="text-[22px]">{isNew ? "New event" : block ? `${event.title}, ${dayLabel(wallTime(block.nightDate, block.type === "nap" ? 2160 : 720, zone), zone)}${block.type === "nap" ? "" : " night"}` : "Edit event"}</h2>
+            <h2 className="text-[22px]">{isNew ? "New event" : block ? `${event.title}, ${dayLabel(wallTime(block.nightDate, 720, zone), zone)} night` : "Edit event"}</h2>
             {!event.block && (
               <label className="flex flex-col gap-1 text-sm text-[#444746]">
                 Title
@@ -176,6 +183,27 @@ export default function EventDialog({ event, zone, busy, emailsGuests, onSave, o
               {event.repeats && " This event repeats. Only this one changes."}
               {notify && ` ${event.guests === 1 ? "1 guest" : `${event.guests} guests`} will get an email about any change.`}
             </p>
+            {onMark && event.mark && flexible !== undefined && (
+              <fieldset>
+                <legend className="text-sm text-[#444746]">Fix my day</legend>
+                <div className="mt-1 flex gap-2">
+                  {[true, false].map((value) => (
+                    <button
+                      key={String(value)}
+                      type="button"
+                      aria-pressed={flexible === value}
+                      onClick={() => {
+                        setFlexible(value);
+                        onMark(event.mark!, value);
+                      }}
+                      className={flexible === value ? `${pill} bg-[#d3e3fd] text-[#041e49]` : plain}
+                    >
+                      {value ? "Can move" : "Can't move"}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+            )}
             {error && (
               <p role="alert" className="text-sm text-[#b3261e]">
                 {error}
@@ -189,7 +217,7 @@ export default function EventDialog({ event, zone, busy, emailsGuests, onSave, o
                   onClick={() => void finish(onReset())}
                   className={`${pill} mr-auto text-[#0b57d0] hover:bg-[#f0f4f9]`}
                 >
-                  Use suggested time
+                  {block?.type === "sleep" ? "Use my usual sleep" : "Use suggested time"}
                 </button>
               )}
               {!isNew && !event.block && (
@@ -230,7 +258,12 @@ export default function EventDialog({ event, zone, busy, emailsGuests, onSave, o
           </a>
         )}
         {!event.canEdit && (
-          <div className="mt-4 flex justify-end">
+          <div className="mt-4 flex justify-end gap-2">
+            {onReset && (
+              <button type="button" disabled={busy} onClick={() => void finish(onReset())} className={`${pill} text-[#0b57d0] hover:bg-[#f0f4f9]`}>
+                Use my usual sleep
+              </button>
+            )}
             <button type="button" autoFocus onClick={onClose} className={plain}>
               Close
             </button>

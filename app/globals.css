@@ -348,6 +348,125 @@ body {
   background: #c5221f;
 }
 
+/* Suggestions for the day: dashed and see-through until accepted. */
+.sleep-calendar[data-roomy] .fc .fc-timegrid-slot {
+  height: 16px;
+}
+
+.sleep-calendar .fc .gc-idea {
+  border: 0;
+  box-shadow: none;
+}
+
+.sleep-calendar .fc .gc-idea .fc-event-main {
+  height: 100%;
+}
+
+.sleep-calendar .gc-idea-in {
+  container-type: size;
+  display: flex;
+  gap: 3px;
+  height: 100%;
+  overflow: hidden;
+  padding: 2px;
+  border: 2px dashed #0b8043;
+  border-radius: 8px;
+  background: rgb(214 240 223 / 0.62);
+}
+
+.sleep-calendar .gc-idea-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 3px;
+  font-size: 11px;
+  line-height: 1.1;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.sleep-calendar .gc-idea-text > * {
+  flex-shrink: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sleep-calendar .gc-idea-text i {
+  margin-left: 4px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #0b8043;
+  color: #ffffff;
+  font-size: 9px;
+  font-style: normal;
+}
+
+.sleep-calendar .gc-idea-why {
+  display: none;
+  white-space: normal;
+}
+
+.sleep-calendar .gc-idea-yes,
+.sleep-calendar .gc-idea-no {
+  flex: none;
+  width: 26px;
+  height: 100%;
+  max-height: 44px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.sleep-calendar .gc-idea-yes {
+  background: #0b8043;
+  color: #ffffff;
+}
+
+.sleep-calendar .gc-idea-no {
+  background: #ffffff;
+  color: #1f1f1f;
+}
+
+.sleep-calendar .gc-idea-yes:hover {
+  background: #075e30;
+}
+
+.sleep-calendar .gc-idea-no:hover {
+  background: #fbe3dd;
+}
+
+.sleep-calendar .gc-idea button:focus-visible {
+  outline: 2px solid #0b57d0;
+  outline-offset: -2px;
+}
+
+@container (min-height: 34px) {
+  .sleep-calendar .gc-idea-why {
+    display: block;
+  }
+}
+
+/* With a finger, the buttons are 44 pixels. */
+@media (hover: none) {
+  .sleep-calendar[data-roomy] .fc .fc-timegrid-slot {
+    height: 22px;
+  }
+
+  .sleep-calendar .gc-idea-yes,
+  .sleep-calendar .gc-idea-no {
+    width: 44px;
+  }
+
+  .sleep-calendar .gc-idea-text {
+    font-size: 13px;
+  }
+}
+
 /* A preview of the change: an event slides to its new time, sleep changes
    length, and new blocks fade in. Drawn only. Nothing is saved. */
 @keyframes gc-slide {

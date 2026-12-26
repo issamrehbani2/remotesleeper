@@ -8,19 +8,23 @@ import {
   dateKey,
   dayLabel,
   hoursLabel,
-  desiredBlocks,
   freeSlots,
-  isProtected,
+  findFix,
+  followPlan,
   nightKeys,
   placementProblem,
-  planWeek,
+  savedPlan,
+  stillFree,
+  SUGGESTION_TITLES,
   timeLabel,
   tonight,
   wallTime,
+  withPlan,
   type AdviceAction,
   type Block,
   type CalendarData,
   type EventChange,
+  type Fix,
   type Move,
   type Placed,
   type PlannerEvent,
@@ -30,16 +34,27 @@ import {
   type Times,
 } from "../lib/sleepPlanner";
 import { inParallel } from "../lib/inParallel";
+import useDayIdeas, { type Idea } from "../lib/useDayIdeas";
 import BookingLink, { OpenTimes, hasBookingLink } from "./BookingLink";
+import { ACTIVITY_NAMES, AiCard, ConsentBar, IdeaCard } from "./AiCards";
+import FixCard from "./FixCard";
 import EventDialog, { type OpenEvent } from "./EventDialog";
 import Popover from "./Popover";
-import SleepCalendar, { eventClass, nightClass, openBlock, openEvent, pill } from "./SleepCalendar";
+import SleepCalendar, { eventClass, ideaClass, isSplit, nightClass, openBlock, openEvent, pill } from "./SleepCalendar";
 import { CheckInCard, MoreCard, NightCard, SuggestionCard } from "./SleepCards";
 
 const REFRESH_MS = 10_000;
 
 /** Meetings to move back, and the hand-placed blocks to go back to. */
-type Undo = { moves: Move[]; placed?: Placed };
+type Undo = {
+  moves: Move[];
+  placed?: Placed;
+  /** The plan before "Fix my day", and the night that had nothing saved then. */
+  state?: PlanState;
+  blank?: string;
+  /** The night it changed. */
+  night?: string;
+};
 
 type WeekScreenProps = {
   source: Source;
@@ -57,23 +72,13 @@ type WeekScreenProps = {
 type Open =
   | { kind: "suggestion"; id: string; event?: string; night?: string; quick?: boolean }
   | { kind: "night"; night: string }
-  | { kind: "checkin" | "booking" | "more" };
+  | { kind: "idea"; id: string }
+  | { kind: "checkin" | "booking" | "ai" | "more" };
 
-/** Writes the blocks for every protected night. */
+/** Writes the sleep for every protected night. */
 async function syncBlocks(source: Source, state: PlanState) {
   if (state.window === null) return;
-  const data = await source.load();
-  const events = data.events.filter((event) => event.status === "fixed");
-  const keys = nightKeys(data.now, state.settings.zone, data.nights).filter((key) => isProtected(state, key));
-  const nights = planWeek(keys, state.window, events, state.settings, state.placed);
-  // A sync removes whatever it isn't given, so hand back the other nights as they are.
-  // Not ones that have started, or second copies: a sync would add those again.
-  const others = new Map<string, Block>();
-  for (const block of data.blocks) {
-    const id = blockId(block);
-    if (block.start > data.now && !keys.includes(block.nightDate) && !others.has(id)) others.set(id, block);
-  }
-  await source.sync([...others.values(), ...desiredBlocks(nights, events, state.settings, data.now, state.placed)]);
+  await source.sync(savedPlan(state, await source.load()));
 }
 
 export default function WeekScreen({
@@ -86,7 +91,8 @@ export default function WeekScreen({
   banner,
 }: WeekScreenProps) {
   const [state, setState] = useState(initialState);
-  const [data, setData] = useState<CalendarData | null>(null);
+  /** As last read from Google Calendar. */
+  const [read, setRead] = useState<CalendarData | null>(null);
   const [extra, setExtra] = useState<PlannerEvent[]>([]);
   /** Undefined until the user opens or closes something. Then the first suggestion shows itself. */
   const [open, setOpen] = useState<Open | null>();
@@ -100,6 +106,13 @@ export default function WeekScreen({
   const [undo, setUndo] = useState<Undo | null>(null);
   const [copied, setCopied] = useState(false);
   const busyRef = useRef(false);
+  /** Saves wait for each other, so two quick changes can't write over one another. */
+  const lineRef = useRef<Promise<unknown>>(Promise.resolve());
+  const inLine = useCallback((work: () => Promise<void>) => {
+    const next = lineRef.current.then(work);
+    lineRef.current = next.catch(() => {});
+    return next;
+  }, []);
   const rangeRef = useRef<{ from: number; to: number } | null>(null);
   const turnRef = useRef(0);
   const draggingRef = useRef(false);
@@ -118,7 +131,7 @@ export default function WeekScreen({
     ]);
     // A newer read or a change has started since, so this one is out of date.
     if (turn !== turnRef.current) return;
-    setData(next);
+    setRead(next);
     if (range === rangeRef.current) setExtra(more);
   }, [source]);
 
@@ -136,14 +149,49 @@ export default function WeekScreen({
     const first = window.setTimeout(() => refresh().catch(fail), 0);
     const interval = window.setInterval(load, REFRESH_MS);
     document.addEventListener("visibilitychange", load);
+    window.addEventListener("focus", load);
     return () => {
       window.clearTimeout(first);
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", load);
+      window.removeEventListener("focus", load);
     };
   }, [refresh, fail, account]);
 
   const { zone } = state.settings;
+
+  // Sleep that was saved before follows the meetings. The screen shows the new plan
+  // at once, and Google Calendar gets it right after.
+  const [stuck, setStuck] = useState("");
+  const plan = useMemo(() => (read ? followPlan(state, read) : null), [state, read]);
+  const planText = plan ? JSON.stringify(plan.map((block) => [blockId(block), block.start, block.end])) : "";
+  const following = plan !== null && planText !== stuck;
+  const data = useMemo(() => (read && following ? withPlan(read, plan) : read), [read, plan, following]);
+  const tries = useRef({ text: "", count: 0 });
+
+  useEffect(() => {
+    if (!following || busy) return;
+    const timer = window.setTimeout(() => {
+      if (busyRef.current || draggingRef.current) return;
+      tries.current = { text: planText, count: tries.current.text === planText ? tries.current.count + 1 : 1 };
+      // Google keeps saying something else, so stop and let the user decide.
+      if (tries.current.count > 2) return setStuck(planText);
+      turnRef.current += 1;
+      inLine(async () => {
+        // Reads again, so the newest meetings count when there were several changes.
+        const latest = followPlan(state, await source.load());
+        if (latest) await source.sync(latest);
+      })
+        .then(() => setNotice("Your sleep was updated to fit your meetings."))
+        .catch((problem) => {
+          setStuck(planText);
+          fail(problem);
+        })
+        .then(reload)
+        .catch(fail);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [following, planText, busy, read, state, source, inLine, reload, fail]);
 
   // Other days were opened, so fetch their meetings. The plan itself stays the same.
   const showRange = useCallback(
@@ -166,7 +214,7 @@ export default function WeekScreen({
 
   const events = useMemo(() => {
     const byId = new Map(extra.map((event) => [event.id, event]));
-    for (const event of data?.events ?? []) byId.set(event.id, event);
+    for (const event of [...(data?.events ?? []), ...(data?.activities ?? [])]) byId.set(event.id, event);
     return [...byId.values()];
   }, [data, extra]);
 
@@ -174,6 +222,16 @@ export default function WeekScreen({
     () => (data ? advise({ state, data: { ...data, sample: source.sample } }) : null),
     [state, data, source],
   );
+
+  // One complete fix for the first day that needs one. Our own code, so there is nothing to wait for.
+  const fix = useMemo(() => (data ? findFix({ state, data }) : null), [state, data]);
+  const fixPreview = useMemo<Preview | undefined>(
+    () => fix?.better ? { fix: fix.moves.map((move) => move.id), moves: fix.moves, sleep: fix.pieces.map((piece, index) => ({ key: fix.key, start: piece.start, end: piece.end, ...(index && { part: index + 1 }) })) } : undefined,
+    [fix],
+  );
+
+  // The example week isn't real, so it has no account and never goes to the AI.
+  const ai = useDayIdeas({ account: source.sample ? undefined : account, state, data });
 
   // The example week has no all-day events, so its meetings are all there is.
   const slots = useMemo(() => {
@@ -185,7 +243,7 @@ export default function WeekScreen({
 
   // A sheet would cover a phone's calendar, so there the first suggestion waits to be opened.
   const first = advice?.decisions[0];
-  const popup: Open | null = open !== undefined ? open : first && !phone ? { kind: "suggestion", id: first.id } : null;
+  const popup: Open | null = open !== undefined ? open : first && !phone && !fix ? { kind: "suggestion", id: first.id } : null;
   const decision = popup?.kind === "suggestion" ? advice?.decisions.find((item) => item.id === popup.id) : undefined;
 
   const attention = useMemo(() => decision?.preview?.fix ?? [], [decision]);
@@ -219,7 +277,7 @@ export default function WeekScreen({
     if (marks.join() !== seen?.join()) {
       setSeen(marks);
       // Whatever was there on arrival is not news.
-      const news = seen && changed.find((item) => !seen.includes(mark(item)));
+      const news = seen && !fix && changed.find((item) => !seen.includes(mark(item)));
       if (news) {
         const day = news.focus ?? news.preview?.sleep[0]?.key;
         if (day) setGoTo({ day });
@@ -271,7 +329,7 @@ export default function WeekScreen({
     return about !== undefined;
   }
 
-  const toggle = (kind: "checkin" | "booking" | "more") => show(popup?.kind === kind ? null : { kind });
+  const toggle = (kind: "checkin" | "booking" | "ai" | "more") => show(popup?.kind === kind ? null : { kind });
 
   function save(next: PlanState) {
     setState(next);
@@ -287,7 +345,7 @@ export default function WeekScreen({
     setError("");
     setNotice("");
     try {
-      await work();
+      await inLine(work);
     } catch (problem) {
       failed = problem instanceof Error ? problem.message : "Something went wrong. Please try again.";
       setError(failed);
@@ -337,8 +395,9 @@ export default function WeekScreen({
       // Nights that are over don't need remembering.
       const [first] = nightKeys(now, zone, 1);
       const placed = Object.fromEntries(Object.entries(state.placed ?? {}).filter(([id]) => id.slice(0, 10) >= first));
-      if (times) placed[blockId(block)] = times;
-      else delete placed[blockId(block)];
+      const id = blockId({ ...block, part: 1 });
+      if (times) placed[id] = times;
+      else delete placed[id];
       // Moving a block means wanting it, even on a night that wasn't protected yet.
       const only = state.only && [...new Set([...state.only, block.nightDate])];
       const next = { ...state, placed, only };
@@ -381,7 +440,7 @@ export default function WeekScreen({
     void run(async () => {
       // The undo on offer belongs to an earlier change.
       setUndo(null);
-      let next: PlanState = { ...state };
+      const next: PlanState = { ...state };
       if (action.window !== undefined) {
         // A new bedtime for the week replaces nights that were moved by hand.
         if (action.window !== state.window) next.placed = {};
@@ -401,40 +460,14 @@ export default function WeekScreen({
       }
       // Settles the morning's question too.
       if (action.key) next.dismissed = { ...next.dismissed, [action.key]: true };
-      if (action.do === "release") {
-        next.placed = { ...next.placed };
-        delete next.placed[`${action.night}:sleep`];
-      }
-      if (action.do === "nap") {
-        next.settings = { ...next.settings, naps: [...(next.settings.naps ?? []), action.night!] };
-      }
-      if (action.do === "nap" || action.do === "keep") {
-        next = { ...next, kept: { ...next.kept, [action.night!]: action.signature! } };
-      }
       if (action.do === "accept") await source.accept!(action.event!);
-      if (action.do === "move") {
-        const moves = action.groups!.flatMap((group) => group.moves);
-        const moved: Move[] = [];
-        await inParallel(
-          moves.map((move) => async () => {
-            await source.move(move.id, move.start, move.end);
-            moved.push(move);
-            setUndo({ moves: [...moved] });
-          }),
-        );
-        setNotice(moves.length === 1 ? "Event moved." : `${moves.length} events moved.`);
-      }
       save(next);
       await syncBlocks(source, next);
-      if (action.do === "move") setNotice(`${action.groups!.flatMap((group) => group.moves).length === 1 ? "Event moved" : "Events moved"}, and your sleep is saved.`);
       if (action.do === "tonight") {
-        const [saved] = action.preview!.sleep;
-        const length = (saved.end - saved.start) / 3_600_000;
-        const short = length < MINIMUM_HOURS ? ` It is still only ${hoursLabel(length)} hours.` : "";
-        setNotice(`Done. Tonight is saved: ${timeLabel(saved.start, zone)} to ${timeLabel(saved.end, zone)}.${short}`);
+        const times = action.preview!.sleep.map((piece) => `${timeLabel(piece.start, zone)} to ${timeLabel(piece.end, zone)}`);
+        setNotice(`Done. Tonight is saved: ${times.join(" and ")}.`);
       }
-      if (["protect", "release"].includes(action.do)) setNotice("Done. Your sleep is in your calendar.");
-      if (action.do === "nap") setNotice("Done. Your nap is in your calendar.");
+      if (action.do === "protect") setNotice("Done. Your sleep is in your calendar.");
       if (action.do === "accept") setNotice("Invite accepted.");
     });
   }
@@ -451,12 +484,80 @@ export default function WeekScreen({
     if (!short) setNotice("Saved. That's a full night.");
   }
 
+  // Only a yes puts a suggestion in the calendar.
+  function acceptIdea(idea: Idea) {
+    setOpen(null);
+    void run(async () => {
+      setUndo(null);
+      // Looks again first, as a meeting may have come in a moment ago.
+      const fresh = await source.load();
+      if (!stillFree(idea, idea.day, { state, data: fresh })) {
+        throw new Error("Your calendar just changed, so that time is taken. Nothing was added.");
+      }
+      const { type, start, end } = idea;
+      await source.addActivity!({ type, title: SUGGESTION_TITLES[type], start, end });
+      ai.forget(idea);
+      setNotice(`${SUGGESTION_TITLES[type]} added to your calendar.`);
+    });
+  }
+
+  function rejectIdea(idea: Idea) {
+    setOpen(null);
+    ai.reject(idea.day, idea.type);
+    setError("");
+    setNotice(`OK, no ${ACTIVITY_NAMES[idea.type]} ${dayName(idea.day)}.`);
+  }
+
+  function handleIdea(idea: Idea, answer: "open" | "accept" | "reject") {
+    if (busy) return;
+    if (answer === "accept") acceptIdea(idea);
+    else if (answer === "reject") rejectIdea(idea);
+    else show({ kind: "idea", id: idea.id });
+  }
+
+  const dayName = (day: string) => (day === dateKey(data!.now, zone) ? "today" : `on ${dayLabel(wallTime(day, 720, zone), zone)}`);
+
+  /** Makes every change on the card, after checking that it still fits. */
+  function applyFix(shown: Fix) {
+    setOpen(null);
+    setTrying(undefined);
+    void run(async () => {
+      setUndo(null);
+      const same = (one: Fix | null) => JSON.stringify([one?.key, one?.moves, one?.pieces]);
+      if (same(findFix({ state, data: await source.load() })) !== same(shown)) {
+        throw new Error("Your calendar just changed, so nothing was moved. The card has the new times.");
+      }
+      const next: PlanState = { ...state, placed: shown.placed };
+      if (shown.save) {
+        next.window = state.window ?? shown.window;
+        next.only = state.window === null ? [shown.key] : state.only && [...new Set([...state.only, shown.key])];
+      }
+      const blank = !data!.blocks.some((block) => block.nightDate === shown.key);
+      // Offered even when only a part of it was saved.
+      setUndo({ moves: shown.moves, state, blank: blank && shown.save ? shown.key : undefined, night: shown.pieces.length ? shown.key : undefined });
+      await inParallel(shown.moves.map((move) => () => source.move(move.id, move.start, move.end)));
+      save(next);
+      // Only the night on the card. Other saved nights follow by themselves.
+      if (shown.pieces.length) await source.sync(savedPlan({ ...next, only: [shown.key] }, await source.load()));
+      setNotice("Done. Your day is fixed.");
+    });
+  }
+
+  function markEvent(mark: string, flexible: boolean) {
+    save({ ...state, settings: { ...state.settings, marks: { ...state.settings.marks, [mark]: flexible ? "movable" : "fixed" } } });
+  }
+
   function handleUndo() {
     if (!undo) return;
     void run(async () => {
       await inParallel(undo.moves.map((move) => () => source.move(move.id, move.from.start, move.from.end)));
-      const next = undo.placed ? { ...state, placed: undo.placed } : state;
-      await syncBlocks(source, next);
+      const next = undo.state ? { ...state, window: undo.state.window, only: undo.state.only, placed: undo.state.placed } : undo.placed ? { ...state, placed: undo.placed } : state;
+      if (undo.blank) {
+        // A night that had no sleep saved before goes back to that.
+        const now = await source.load();
+        await source.sync(savedPlan({ ...next, only: [] }, { ...now, blocks: now.blocks.filter((block) => block.nightDate !== undo.blank) }));
+      } else if (undo.night) await source.sync(savedPlan({ ...next, only: [undo.night] }, await source.load()));
+      else if (!undo.state) await syncBlocks(source, next);
       save(next);
       setUndo(null);
       setNotice("Moved back.");
@@ -468,7 +569,7 @@ export default function WeekScreen({
     void run(async () => {
       const count = await source.remove();
       setUndo(null);
-      save({ settings: { ...state.settings, naps: [] }, window: null });
+      save({ settings: state.settings, window: null });
       setNotice(count === 1 ? "Removed 1 block." : `Removed ${count} blocks.`);
     });
   }
@@ -489,9 +590,10 @@ export default function WeekScreen({
   const blockOf = (key: string) => data.blocks.find((block) => block.type === "sleep" && block.nightDate === key);
 
   // The clicked meeting or night, or else whatever the suggestion is about.
-  const aboutEvent = popup?.kind === "suggestion" ? (popup.event ?? (/^(invite|late|clash):/.test(popup.id) && !popup.night ? attention[0] : undefined)) : undefined;
+  const aboutEvent = popup?.kind === "suggestion" ? (popup.event ?? (/^(invite|late):/.test(popup.id) && !popup.night ? attention[0] : undefined)) : undefined;
   const aboutNight = popup?.kind === "night" ? popup.night : popup?.kind === "suggestion" ? (popup.night ?? nightOf(popup.id)) : undefined;
   const clicked = popup?.kind === "suggestion" && popup.event ? events.find((event) => event.id === popup.event) : undefined;
+  const idea = popup?.kind === "idea" ? ai.ideas.find((item) => item.id === popup.id) : undefined;
   const night = popup?.kind === "night" ? advice.nights.find((item) => item.key === popup.night) : undefined;
 
   function findAnchor() {
@@ -507,7 +609,7 @@ export default function WeekScreen({
     );
   }
 
-  const tool = (kind: "checkin" | "booking" | "more", label: string) => (
+  const tool = (kind: "checkin" | "booking" | "ai" | "more", label: string) => (
     <button
       type="button"
       id={`tool-${kind}`}
@@ -518,7 +620,7 @@ export default function WeekScreen({
       {label}
     </button>
   );
-  const toolPopover = (kind: "checkin" | "booking" | "more", label: string, children: React.ReactNode) => (
+  const toolPopover = (kind: "checkin" | "booking" | "ai" | "more", label: string, children: React.ReactNode) => (
     <Popover
       label={label}
       anchor={() => document.getElementById(`tool-${kind}`)}
@@ -542,7 +644,7 @@ export default function WeekScreen({
           <h1 className="font-bold">{advice.status.title}</h1>
           <p className="text-[16px] text-[#EBD9DC]">{advice.status.detail}</p>
         </div>
-        {first && !decision && (
+        {first && !fix && !decision && (
           <button
             type="button"
             onClick={() => openSuggestion(first.id)}
@@ -565,6 +667,16 @@ export default function WeekScreen({
         )}
       </header>
       {banner && <div className="px-4 pb-3">{banner}</div>}
+      {!source.sample && ai.on === null && <ConsentBar onAnswer={ai.setOn} />}
+      <FixCard
+        fix={fix}
+        events={events}
+        zone={zone}
+        busy={busy}
+        onFix={() => applyFix(fix!)}
+        onTry={(on) => setTrying(on ? fixPreview : undefined)}
+        onZone={(mark, place) => place && save({ ...state, zones: { ...state.zones, [mark]: place } })}
+      />
 
       <SleepCalendar
         events={events}
@@ -587,11 +699,16 @@ export default function WeekScreen({
         onDragging={handleDragging}
         onSave={saveEvent}
         onDelete={deleteEvent}
+        marks={state.settings.marks}
+        onMark={markEvent}
         // Without a plan there is no suggested time to go back to.
         placed={state.window === null ? undefined : state.placed}
         onMoveBlock={moveBlock}
         goTo={goTo}
         sheet={popup !== null}
+        ideas={ai.ideas}
+        roomy={ai.on === true}
+        onIdea={handleIdea}
         tools={
           <>
             {advice.tonight && (
@@ -606,6 +723,7 @@ export default function WeekScreen({
                 Tonight: {timeLabel(advice.tonight.start, zone)} – {timeLabel(advice.tonight.end, zone)}
               </button>
             )}
+            {!source.sample && tool("ai", ai.on ? "AI: on" : "AI: off")}
             {tool("checkin", slept === undefined ? "Log last night" : `Last night: ${hoursLabel(slept)} h`)}
             {slots && tool("booking", "Let clients book")}
             {tool("more", "More")}
@@ -633,7 +751,7 @@ export default function WeekScreen({
               onAction={handleAction}
               onPreview={setTrying}
               onOpen={openSuggestion}
-              onEditEvent={clicked && (() => setEditing(openEvent(clicked)))}
+              onEditEvent={clicked && (() => setEditing(openEvent(clicked, state.settings.marks)))}
               onDetails={popup?.kind === "suggestion" && popup.quick ? () => show({ ...popup, quick: false }) : undefined}
             />
           ) : (
@@ -641,16 +759,20 @@ export default function WeekScreen({
               name={night!.key === today ? "Tonight" : `${dayLabel(wallTime(night!.key, 720, zone), zone)} night`}
               night={night!}
               tonight={night!.key === today ? advice.tonight : null}
-              nap={advice.around.find((item) => item.id === `nap:${night!.key}`)}
               zone={zone}
               now={data.now}
               onEdit={
-                (blockOf(night!.key)?.start ?? 0) > data.now
+                (blockOf(night!.key)?.start ?? 0) > data.now && !isSplit(data.blocks, blockOf(night!.key)!)
                   ? () => setEditing(openBlock(blockOf(night!.key)!, data.now, state.placed))
                   : undefined
               }
             />
           )}
+        </Popover>
+      )}
+      {idea && (
+        <Popover key={idea.id} label="Suggestion" anchor={() => document.getElementsByClassName(ideaClass(idea.id))[0] ?? null} takeFocus onClose={() => show(null)}>
+          <IdeaCard idea={idea} zone={zone} busy={busy} onAccept={() => acceptIdea(idea)} onReject={() => rejectIdea(idea)} />
         </Popover>
       )}
       {toolPopover("checkin", "Last night", <CheckInCard slept={slept} busy={busy} onCheckIn={checkIn} />)}
@@ -667,6 +789,11 @@ export default function WeekScreen({
         ) : (
           account && <BookingLink account={account} slots={slots} zone={zone} now={data.now} slept={slept} busy={busy} />
         ),
+      )}
+      {!source.sample && toolPopover(
+        "ai",
+        "AI suggestions",
+        <AiCard on={ai.on === true} status={ai.status} count={ai.ideas.length} usesAi={ai.usesAi} onSwitch={ai.setOn} />,
       )}
       {toolPopover(
         "more",
@@ -696,6 +823,7 @@ export default function WeekScreen({
               return null;
             }}
             onDelete={deleteEvent}
+            onMark={markEvent}
             onReset={editing.block && editing.placed ? () => moveBlock(editing.block!, null) : undefined}
             onClose={closeEditing}
           />
@@ -729,7 +857,7 @@ export default function WeekScreen({
             <span className="py-2">{message}</span>
             {!busy && undo && (
               <button type="button" onClick={handleUndo} className="min-h-11 font-bold underline underline-offset-4">
-                {!undo.placed && undo.moves.length > 0 ? (undo.moves.length === 1 ? "Move it back" : "Move them back") : "Undo"}
+                {!undo.placed && !undo.state && undo.moves.length > 0 ? (undo.moves.length === 1 ? "Move it back" : "Move them back") : "Undo"}
               </button>
             )}
             {!busy && (

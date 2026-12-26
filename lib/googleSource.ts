@@ -2,10 +2,13 @@
 // private labels this app has always used, so older events are recognized.
 import { inParallel } from "./inParallel";
 import type { Block, CalendarData, PlannerEvent, Source } from "./sleepPlanner";
-import { dateKey, wallTime } from "./sleepPlanner";
+import { isOptionType, type OptionType } from "./suggest";
+import { blockChanges, dateKey, wallTime } from "./sleepPlanner";
 
 const API = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
 const MANAGED = ["sleep", "wind-down", "nap"];
+// Set before the kind, so a sleep sync, which removes old blocks, never touches these.
+const ACTIVITY = "day-";
 const IGNORED_TYPES = ["workingLocation", "birthday", "outOfOffice"];
 const DAY = 86_400_000;
 const NIGHTS = 7;
@@ -21,7 +24,7 @@ export class CalendarError extends Error {
   }
 }
 
-type GoogleTime = { date?: string; dateTime?: string };
+type GoogleTime = { date?: string; dateTime?: string; timeZone?: string };
 
 type GoogleEvent = {
   id: string;
@@ -33,6 +36,10 @@ type GoogleEvent = {
   eventType?: string;
   htmlLink?: string;
   locked?: boolean;
+  location?: string;
+  description?: string;
+  hangoutLink?: string;
+  conferenceData?: object;
   organizer?: { self?: boolean };
   attendees?: { email?: string; displayName?: string; self?: boolean; resource?: boolean; responseStatus?: string }[];
   start?: GoogleTime;
@@ -46,17 +53,50 @@ export function toBlock(item: GoogleEvent, zone: string): Block | null {
   const type = labels.suggestionType ?? (item.summary === "Sleep" ? "sleep" : null);
   if (!type || !MANAGED.includes(type)) return null;
   const start = Date.parse(item.start.dateTime);
+  const end = Date.parse(item.end.dateTime);
+  const part = Number(labels.part) || 1;
   return {
     id: item.id,
     type: type as Block["type"],
+    ...(part > 1 && { part }),
+    untouched: labels.planned === `${start}-${end}`,
     nightDate: labels.nightDate ?? dateKey(start - 12 * 3_600_000, zone),
     start,
-    end: Date.parse(item.end.dateTime),
+    end,
   };
 }
 
+const isOurs = (item: GoogleEvent) => item.extendedProperties?.private?.remoteSleeper === "true";
+
+const VIDEO = /https?:\/\/[^\s"<]*(zoom\.us|meet\.google|teams\.(microsoft|live)|webex|whereby|skype)/i;
+// Only the bare name. "Coffee with Anna" may be a plan with someone.
+const OWN_NAMES: [RegExp, OptionType][] = [
+  [/^gym$/i, "gym"],
+  [/^walk$/i, "walk"],
+  [/^coffee$/i, "coffee"],
+  [/^focus( time)?$/i, "focus"],
+  [/^wind[ -]?down$/i, "wind-down"],
+];
+const hasPlace = (item: GoogleEvent) => Boolean(item.location?.trim() || item.hangoutLink || item.conferenceData) || VIDEO.test(item.description ?? "");
+
+/** A suggestion the user accepted earlier, or a workout, walk and so on they added themselves. */
+export function toActivity(item: GoogleEvent): PlannerEvent | null {
+  const event = readEvent(item);
+  if (!event) return null;
+  if (!isOurs(item)) {
+    const own = OWN_NAMES.find(([name]) => name.test(event.title.trim()));
+    return own && event.canMove && !event.place ? { ...event, activity: own[1] } : null;
+  }
+  const type = item.extendedProperties?.private?.suggestionType ?? "";
+  const activity = type.slice(ACTIVITY.length);
+  return type.startsWith(ACTIVITY) && isOptionType(activity) ? { ...event, activity } : null;
+}
+
 export function toEvent(item: GoogleEvent): PlannerEvent | null {
-  if (item.extendedProperties?.private?.remoteSleeper === "true") return null;
+  return isOurs(item) || toActivity(item) ? null : readEvent(item);
+}
+
+function readEvent(item: GoogleEvent): PlannerEvent | null {
   if (item.status === "cancelled" || item.transparency === "transparent") return null;
   if (!item.start?.dateTime || !item.end?.dateTime) return null;
   if (item.eventType && IGNORED_TYPES.includes(item.eventType)) return null;
@@ -83,17 +123,19 @@ export function toEvent(item: GoogleEvent): PlannerEvent | null {
     canEdit: item.organizer?.self === true && !item.locked && item.eventType !== "fromGmail",
     private: item.visibility === "private" || item.visibility === "confidential",
     link: item.htmlLink ?? null,
+    place: hasPlace(item),
+    zone: item.start.timeZone ?? null,
   };
 }
 
 // When this event keeps someone from being booked. Wider than toEvent: all-day
 // events, time out of office and the app's own blocks count too.
-export function toBusy(item: GoogleEvent, zone: string): { start: number; end: number } | null {
+export function toBusy(item: GoogleEvent, zone: string): { start: number; end: number; ours?: boolean } | null {
   if (item.status === "cancelled") return null;
   if (item.eventType === "workingLocation" || item.eventType === "birthday") return null;
   if (item.attendees?.find((person) => person.self)?.responseStatus === "declined") return null;
   if (item.start?.dateTime && item.end?.dateTime) {
-    return { start: Date.parse(item.start.dateTime), end: Date.parse(item.end.dateTime) };
+    return { start: Date.parse(item.start.dateTime), end: Date.parse(item.end.dateTime), ...((isOurs(item) || toActivity(item)) && { ours: true }) };
   }
   // All-day notes marked "Free", such as holidays, shouldn't close a whole day.
   if (!item.start?.date || !item.end?.date || item.transparency === "transparent") return null;
@@ -214,33 +256,23 @@ export function googleSource(accessToken: string, zone: string, onSignedOut: () 
         events: all.filter((event) => event.end > now - DAY),
         history: all.filter((event) => event.end <= now),
         blocks: items.map((item) => toBlock(item, zone)).filter(present),
+        activities: items.map(toActivity).filter(present),
         busy: items.map((item) => toBusy(item, zone)).filter(present),
       };
     },
 
     async range(from, to) {
       const { items } = await list(from, to);
-      return items.map(toEvent).filter(present);
+      return items.map((item) => toEvent(item) ?? toActivity(item)).filter(present);
     },
 
     async sync(desired) {
       const now = Date.now();
       const { items } = await list(now - DAY, now + (NIGHTS + 2) * DAY, true);
-      const id = (block: Block) => `${block.nightDate}:${block.type}`;
-      const existing = new Map<string, Block>();
-      const extra: Block[] = [];
-      for (const block of items.map((item) => toBlock(item, zone)).filter(present)) {
-        if (block.start <= now) continue;
-        if (existing.has(id(block))) extra.push(block);
-        else existing.set(id(block), block);
-      }
-
-      const tasks: (() => Promise<unknown>)[] = [];
-      for (const block of desired) {
-        const match = existing.get(id(block));
-        existing.delete(id(block));
-        if (match && match.start === block.start && match.end === block.end) continue;
-        const body = JSON.stringify({
+      const existing = items.map((item) => toBlock(item, zone)).filter(present);
+      const { create, update, remove: extra } = blockChanges(desired, existing, now);
+      const body = (block: Block) =>
+        JSON.stringify({
           summary: block.title,
           description: block.description,
           start: { dateTime: new Date(block.start).toISOString(), timeZone: zone },
@@ -252,18 +284,21 @@ export function googleSource(accessToken: string, zone: string, onSignedOut: () 
             overrides: block.type === "sleep" ? [] : [{ method: "popup", minutes: 0 }],
           },
           extendedProperties: {
-            private: { remoteSleeper: "true", suggestionType: block.type, nightDate: block.nightDate },
+            private: {
+              remoteSleeper: "true",
+              suggestionType: block.type,
+              nightDate: block.nightDate,
+              part: String(block.part ?? 1),
+              // Tells our own changes apart from ones made in Google Calendar.
+              planned: `${block.start}-${block.end}`,
+            },
           },
         });
-        tasks.push(() =>
-          match?.id
-            ? request(`/${encodeURIComponent(match.id)}`, { method: "PATCH", body })
-            : request("", { method: "POST", body }),
-        );
-      }
-      for (const block of [...existing.values(), ...extra]) {
-        if (block.id) tasks.push(() => remove(block.id!));
-      }
+      const tasks = [
+        ...update.map(({ id, block }) => () => request(`/${encodeURIComponent(id!)}`, { method: "PATCH", body: body(block) })),
+        ...create.map((block) => () => request("", { method: "POST", body: body(block) })),
+        ...extra.filter((block) => block.id).map((block) => () => remove(block.id!)),
+      ];
       await saveAll(tasks);
     },
 
@@ -286,6 +321,23 @@ export function googleSource(accessToken: string, zone: string, onSignedOut: () 
       const query = `?sendUpdates=${notify ? "all" : "none"}`;
       if (id) await request(`/${encodeURIComponent(id)}${query}`, { method: "PATCH", body });
       else await request(query, { method: "POST", body });
+    },
+
+    async addActivity({ type, title, start, end }) {
+      const { items } = await list(start, end, true);
+      const twin = items.map(toActivity).some((item) => item?.activity === type && item.start === start);
+      if (twin) return;
+      const body = JSON.stringify({
+        summary: title,
+        description: "Added from a Remote Sleeper suggestion.",
+        start: { dateTime: new Date(start).toISOString(), timeZone: zone },
+        end: { dateTime: new Date(end).toISOString(), timeZone: zone },
+        visibility: "private",
+        transparency: "opaque",
+        reminders: { useDefault: false, overrides: [{ method: "popup", minutes: 10 }] },
+        extendedProperties: { private: { remoteSleeper: "true", suggestionType: `${ACTIVITY}${type}` } },
+      });
+      await request("", { method: "POST", body });
     },
 
     async deleteEvent(id, notify) {

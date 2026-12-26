@@ -7,7 +7,9 @@ import {
   clockLabel,
   describeHistory,
   followUps,
+  lengthLabel,
   parseClock,
+  sleepLength,
   type CalendarData,
   type FollowUp,
   type Settings,
@@ -28,12 +30,6 @@ const CHOICES = {
     ["varies", "It varies depending on work"],
     ["unpredictable", "Very unpredictable"],
   ],
-  preference: [
-    ["early", "Early nights and early mornings"],
-    ["middle", "Somewhere in between"],
-    ["late", "Late nights and late mornings"],
-    ["flexible", "I'm flexible or not sure"],
-  ],
   lateMeetings: [
     ["avoid", "I'd rather avoid them"],
     ["important", "Only when they're important"],
@@ -50,8 +46,6 @@ const CHOICES = {
 
 const QUESTIONS = [
   "What time do you usually fall asleep and wake up?",
-  "If work wasn't a factor, when would you prefer to sleep?",
-  "When nothing wakes you up, how many hours do you sleep?",
   "What do you have to be up for that isn't on your work calendar?",
   "How do you feel about late-night meetings?",
   "What's the latest a normal call should end?",
@@ -214,25 +208,6 @@ export default function Intake({ source, initial, onSave, onDone }: IntakeProps)
       <p className="text-[22px] font-bold">How consistent is that?</p>
       {radios("consistency")}
     </div>,
-    <div key="preference">{radios("preference")}</div>,
-    <div key="hours" className="flex flex-col gap-3">
-      <label className="flex flex-col gap-2 font-bold">
-        Hours
-        <select
-          value={settings.sleepHours ?? ""}
-          onChange={(event) => update({ sleepHours: event.target.value ? Number(event.target.value) : null })}
-          className={inputStyle}
-        >
-          <option value="">Not sure</option>
-          {Array.from({ length: 13 }, (_, index) => 5 + index / 2).map((hours) => (
-            <option key={hours} value={hours}>
-              {hours}
-            </option>
-          ))}
-        </select>
-      </label>
-      <p className="text-[17px] text-[#EBD9DC]">We&apos;ll always plan for at least 7.</p>
-    </div>,
     <div key="commitments" className="flex flex-col gap-2">
       {COMMITMENTS.map(([type, label]) => {
         const item = settings.commitments.find((commitment) => commitment.type === type);
@@ -297,11 +272,7 @@ export default function Intake({ source, initial, onSave, onDone }: IntakeProps)
     choiceLabel(key).replace(/^(?!I\b)./, (letter) => letter.toLowerCase());
   const clock = (value: string) => clockLabel(parseClock(value));
   const summary = [
-    `You usually sleep ${clock(settings.usualStart)} to ${clock(settings.usualEnd)}. ${choiceLabel("consistency")}.`,
-    `Preference: ${midSentence("preference")}.`,
-    settings.sleepHours
-      ? `You sleep ${settings.sleepHours} hours when nothing wakes you. We plan ${Math.max(7, settings.sleepHours)}.`
-      : "Not sure how long you sleep, so we plan 7 hours.",
+    `You usually sleep ${clock(settings.usualStart)} to ${clock(settings.usualEnd)}, ${lengthLabel(sleepLength(settings))}. We plan around that. ${choiceLabel("consistency")}.`,
     settings.commitments.length
       ? settings.commitments
           .map(
@@ -365,7 +336,7 @@ export default function Intake({ source, initial, onSave, onDone }: IntakeProps)
           <section className="flex flex-col items-start gap-4">
             <h1 className={`${heading} text-4xl leading-none sm:text-5xl`}>Now your calendar</h1>
             <p className="text-[#EBD9DC]">
-              We&apos;ll look at your last 4 weeks and next 7 days of meetings. It stays in your browser.
+              We&apos;ll look at your last 4 weeks and next 7 days of meetings. We read them in your browser.
             </p>
             <button type="button" onClick={readCalendar} disabled={loading} className={primary}>
               {loading ? "Reading…" : "Read my calendar"}

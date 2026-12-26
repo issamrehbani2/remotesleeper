@@ -3,6 +3,7 @@
 import {
   MINIMUM_HOURS,
   hoursLabel,
+  lengthLabel,
   summarize,
   timeLabel,
   type Advice,
@@ -25,9 +26,7 @@ const gold = `${button} border-[#FFC44D] bg-[#FFC44D] text-[#1D060B] hover:borde
 /** What a choice would do to the calendar. Some, like keeping a night, change nothing. */
 export function previewFor(decision: Decision, action: AdviceAction) {
   if (action.preview) return action.preview;
-  const { preview } = decision;
-  if (action.do === "copy") return preview?.moves.length ? preview : undefined;
-  return ["move", "protect", "release"].includes(action.do) ? preview : undefined;
+  return action.do === "protect" ? decision.preview : undefined;
 }
 
 type Side = { hours: string; note: string; short: boolean };
@@ -35,10 +34,10 @@ type Side = { hours: string; note: string; short: boolean };
 /** The nights as they would be after a change. */
 function nightsAfter(nights: Night[], change: Preview): Night[] {
   return nights.map((night) => {
-    const next = change.sleep.find((item) => item.key === night.key);
-    if (!next) return night;
-    const hours = (next.end - next.start) / HOUR;
-    return { ...night, start: next.start, end: next.end, hours, short: hours < MINIMUM_HOURS };
+    const pieces = change.sleep.filter((item) => item.key === night.key);
+    if (!pieces.length) return night;
+    const hours = pieces.reduce((sum, item) => sum + item.end - item.start, 0) / HOUR;
+    return { ...night, start: pieces[0].start, end: pieces.at(-1)!.end, hours, short: hours < MINIMUM_HOURS };
   });
 }
 
@@ -172,7 +171,6 @@ export function SuggestionCard({ decision, advice, zone, busy, copied, onAction,
 const STATES: Record<Night["state"], string> = {
   protected: "Saved in your calendar.",
   short: `Under the ${MINIMUM_HOURS} hours you need.`,
-  clash: "A meeting overlaps it.",
   unsaved: "Not up to date in your calendar.",
   open: "Not saved in your calendar yet.",
 };
@@ -182,8 +180,6 @@ type NightProps = {
   night: Night;
   /** Set when this is tonight. */
   tonight: Tonight | null;
-  /** A nap planned for the day after. */
-  nap?: { label: string; time: string };
   zone: string;
   now: number;
   /** Missing when there is nothing saved to change. */
@@ -191,16 +187,21 @@ type NightProps = {
 };
 
 /** One night: when, how long, and for tonight the steps that lead up to it. */
-export function NightCard({ name, night, tonight, nap, zone, now, onEdit }: NightProps) {
-  const times = tonight ?? night;
+export function NightCard({ name, night, tonight, zone, now, onEdit }: NightProps) {
   return (
     <section aria-label={name}>
       <p className="font-bold text-[#C9AEB3]">{name}</p>
       <h2 className={`${heading} mt-1 text-2xl`}>
-        Sleep {timeLabel(times.start, zone)} to {timeLabel(times.end, zone)}
+        {night.pieces.length === 0 && "No room for sleep"}
+        {night.pieces.map((piece, index) => (
+          <span key={piece.start} className="block">
+            {index ? "Back to sleep" : "Sleep"} {timeLabel(piece.start, zone)} to {timeLabel(piece.end, zone)}
+          </span>
+        ))}
       </h2>
+      {night.summary && <p className="mt-1.5 font-bold text-[#FFC44D]">{night.summary}</p>}
       <p className="mt-1 text-[#EBD9DC]">
-        {hoursLabel(times.hours)} hours. {tonight?.suggested ? "Our suggestion, not saved yet." : STATES[night.state]}
+        {lengthLabel(night.hours * 60)}. {tonight?.suggested ? "Our suggestion, not saved yet." : STATES[night.state]}
       </p>
       {tonight && (
         <ol aria-label="Tonight, step by step" className="mt-4 rounded-[14px] bg-[#1D060B] p-4">
@@ -211,7 +212,7 @@ export function NightCard({ name, night, tonight, nap, zone, now, onEdit }: Nigh
               )}
               <span
                 aria-hidden="true"
-                className={`absolute top-1.5 left-[73px] h-3 w-3 rounded-full ring-4 ring-[#1D060B] ${step.id === "sleep" ? "bg-[#8088E6]" : "bg-[#C9AEB3]"}`}
+                className={`absolute top-1.5 left-[73px] h-3 w-3 rounded-full ring-4 ring-[#1D060B] ${step.id.startsWith("sleep") ? "bg-[#8088E6]" : "bg-[#C9AEB3]"}`}
               />
               <span className="text-right text-[#C9AEB3] tabular-nums">{step.at <= now ? "Now" : timeLabel(step.at, zone)}</span>
               <span>
@@ -221,11 +222,6 @@ export function NightCard({ name, night, tonight, nap, zone, now, onEdit }: Nigh
             </li>
           ))}
         </ol>
-      )}
-      {nap && (
-        <p className="mt-3 text-[#EBD9DC]">
-          <b>{nap.time}</b> {nap.label}
-        </p>
       )}
       {onEdit && (
         <button type="button" onClick={onEdit} className={`${plain} mt-4`}>
