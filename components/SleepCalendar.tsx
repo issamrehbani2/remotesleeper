@@ -4,395 +4,195 @@ import dayGridPlugin from "@fullcalendar/daygrid";
 import interactionPlugin from "@fullcalendar/interaction";
 import FullCalendar from "@fullcalendar/react";
 import timeGridPlugin from "@fullcalendar/timegrid";
-import type {
-  DatesSetArg,
-  EventClickArg,
-  EventInput,
-} from "@fullcalendar/core";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { planNight, type NightPlan } from "../lib/sleep";
-import type { CalendarEvent } from "../lib/useGoogleCalendar";
+import type { DatesSetArg, EventClickArg, EventInput } from "@fullcalendar/core";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { dateKey, minuteOfDay, timeLabel, type Block, type PlannerEvent } from "../lib/sleepPlanner";
 
-const GOOGLE_EVENT_COLOR = "#3977b8";
-const SLEEP_EVENT_COLOR = "#f0ddb8";
 const calendarPlugins = [dayGridPlugin, timeGridPlugin, interactionPlugin];
-const MINUTE_IN_MS = 60_000;
+
+const COLORS = {
+  meeting: { backgroundColor: "#d9822b", borderColor: "#d9822b", textColor: "#ffffff" },
+  pending: { backgroundColor: "#fff4e5", borderColor: "#d9822b", textColor: "#8a4b08" },
+  sleep: { backgroundColor: "#5f86c9", borderColor: "#5f86c9", textColor: "#ffffff" },
+  nap: { backgroundColor: "#a9bfe4", borderColor: "#a9bfe4", textColor: "#16294d" },
+  "wind-down": { backgroundColor: "#8e9bb3", borderColor: "#8e9bb3", textColor: "#ffffff" },
+};
+
+const BLOCK_TITLES = { sleep: "Sleep", nap: "Nap", "wind-down": "To-do list" };
+
+// FullCalendar draws in this computer's time zone. Handing it the clock time in
+// the plan's zone, without an offset, shows that zone's times wherever you are.
+function wallClock(ms: number, zone: string) {
+  const minutes = minuteOfDay(ms, zone);
+  const hour = String(Math.floor(minutes / 60)).padStart(2, "0");
+  const minute = String(minutes % 60).padStart(2, "0");
+  return `${dateKey(ms, zone)}T${hour}:${minute}:00`;
+}
 
 type SleepCalendarProps = {
-  events: CalendarEvent[];
-  eventsLoaded: boolean;
-  onRangeChange: (start: Date, end: Date) => void;
+  events: PlannerEvent[];
+  blocks: Block[];
+  zone: string;
+  now: number;
+  /** Shows an "Open in Google Calendar" link. Only for a real calendar. */
+  googleLink: boolean;
+  onRangeChange?: (start: Date, end: Date) => void;
 };
 
-type SelectedEvent = {
-  title: string;
-  time: string;
-};
+type Selected = { title: string; time: string; link: string | null };
 
-function formatClock(date: Date) {
-  return new Intl.DateTimeFormat(undefined, {
-    hour: "numeric",
-    minute: date.getMinutes() === 0 ? undefined : "2-digit",
-    hour12: true,
-  }).format(date);
-}
-
-function getNightKey(date: Date) {
-  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
-}
-
-function localDateFromCalendarDate(value: string) {
-  const [year, month, day] = value.split("-").map(Number);
-  return new Date(year, month - 1, day);
-}
-
-function formatSleepRange(start: Date, end: Date) {
-  return `${formatClock(start)} – ${formatClock(end)}`;
-}
-
-function formatEventTime(start: Date, end: Date | null, allDay: boolean) {
-  if (allDay) {
-    return "All day";
-  }
-
-  return end
-    ? `${formatClock(start)} – ${formatClock(end)}`
-    : formatClock(start);
-}
+const buttonStyle =
+  "min-h-9 rounded-lg border border-[#d1d5db] bg-white px-3 text-sm font-medium text-[#374151] hover:bg-[#f9fafb] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3977b8]";
 
 export default function SleepCalendar({
   events,
-  eventsLoaded,
+  blocks,
+  zone,
+  now,
+  googleLink,
   onRangeChange,
 }: SleepCalendarProps) {
   const calendarRef = useRef<FullCalendar>(null);
-  const initialSleepDateSet = useRef(false);
-  const [now, setNow] = useState<Date | null>(null);
-  const [isMobile, setIsMobile] = useState<boolean | null>(null);
-  const [calendarHeight, setCalendarHeight] = useState(600);
-  const [visibleRange, setVisibleRange] = useState<{
-    start: Date;
-    end: Date;
-  } | null>(null);
-  const [viewTitle, setViewTitle] = useState("");
-  const [currentView, setCurrentView] = useState("timeGridWeek");
-  const [selectedEvent, setSelectedEvent] = useState<SelectedEvent | null>(
-    null,
-  );
+  const [isMobile] = useState(() => window.matchMedia("(max-width: 767px)").matches);
+  const [title, setTitle] = useState("");
+  const [view, setView] = useState(isMobile ? "timeGridDay" : "timeGridWeek");
+  const [shownStart, setShownStart] = useState<Date | null>(null);
+  const [selected, setSelected] = useState<Selected | null>(null);
+  const [today] = useState(() => wallClock(now, zone));
 
   useEffect(() => {
-    const frame = window.requestAnimationFrame(() => {
-      setNow(new Date());
-    });
-    return () => window.cancelAnimationFrame(frame);
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && setSelected(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  useEffect(() => {
-    const updateHeight = () => {
-      setCalendarHeight(Math.max(480, window.innerHeight - 310));
-    };
-    const frame = window.requestAnimationFrame(updateHeight);
-    window.addEventListener("resize", updateHeight);
-
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.removeEventListener("resize", updateHeight);
-    };
-  }, []);
-
-  useEffect(() => {
-    const mobileQuery = window.matchMedia("(max-width: 767px)");
-
-    const applyDefaultView = () => {
-      setIsMobile(mobileQuery.matches);
-      const calendar = calendarRef.current?.getApi();
-      if (!calendar) {
-        return;
-      }
-
-      const targetView = mobileQuery.matches
-        ? "timeGridDay"
-        : "timeGridWeek";
-      if (calendar.view.type !== targetView) {
-        calendar.changeView(targetView);
-      }
-    };
-
-    applyDefaultView();
-    mobileQuery.addEventListener("change", applyDefaultView);
-    return () => {
-      mobileQuery.removeEventListener("change", applyDefaultView);
-    };
-  }, []);
-
-  const sleepPlans = useMemo(() => {
-    const plans = new Map<string, NightPlan>();
-    const addNight = (date: Date) => {
-      const night = new Date(date);
-      night.setHours(12, 0, 0, 0);
-      const key = getNightKey(night);
-      if (!plans.has(key)) {
-        plans.set(key, planNight(night, events));
-      }
-    };
-
-    if (visibleRange) {
-      const night = new Date(visibleRange.start);
-      night.setHours(12, 0, 0, 0);
-      night.setDate(night.getDate() - 1);
-
-      const end = new Date(visibleRange.end);
-      end.setHours(12, 0, 0, 0);
-
-      while (night < end) {
-        addNight(night);
-        night.setDate(night.getDate() + 1);
-      }
-    }
-
-    if (now) {
-      addNight(now);
-    }
-
-    return plans;
-  }, [events, now, visibleRange]);
-  const plan = now ? sleepPlans.get(getNightKey(now)) ?? null : null;
-
-  useEffect(() => {
-    if (
-      !eventsLoaded ||
-      isMobile !== true ||
-      !now ||
-      !plan ||
-      initialSleepDateSet.current
-    ) {
-      return;
-    }
-
-    initialSleepDateSet.current = true;
-    if (plan.sleepStart.toDateString() !== now.toDateString()) {
-      calendarRef.current?.getApi().gotoDate(plan.sleepStart);
-    }
-  }, [eventsLoaded, isMobile, now, plan]);
-
-  const calendarEvents = useMemo<EventInput[]>(() => {
-    const googleEvents = events
-      .filter((event) => !event.remoteSleeper)
-      .map((event) => ({
+  const calendarEvents = useMemo<EventInput[]>(
+    () => [
+      ...events.map((event) => ({
         id: event.id,
-        title: event.title,
-        start: event.start,
-        end: event.end,
-        allDay: event.allDay,
-        backgroundColor: GOOGLE_EVENT_COLOR,
-        borderColor: GOOGLE_EVENT_COLOR,
-        textColor: "#ffffff",
-      }));
-
-    return [
-      ...googleEvents,
-      ...Array.from(sleepPlans, ([key, nightPlan]) => ({
-        id: `sleep-${key}`,
-        title: "Sleep",
-        start: nightPlan.sleepStart,
-        end: nightPlan.sleepEnd,
-        backgroundColor: SLEEP_EVENT_COLOR,
-        borderColor: SLEEP_EVENT_COLOR,
-        textColor: "#604a29",
-        extendedProps: { isSleepPlan: true },
+        title: event.status === "pending" ? `Invite: ${event.title}` : event.title,
+        start: wallClock(event.start, zone),
+        end: wallClock(event.end, zone),
+        ...COLORS[event.status === "pending" ? "pending" : "meeting"],
+        extendedProps: { from: event.start, to: event.end, link: event.link },
       })),
-    ];
-  }, [events, sleepPlans]);
-
-  const handleDatesSet = useCallback(
-    (info: DatesSetArg) => {
-      setViewTitle(info.view.title);
-      setCurrentView(info.view.type);
-      setVisibleRange({ start: info.start, end: info.end });
-      onRangeChange(info.start, info.end);
-    },
-    [onRangeChange],
+      ...blocks.map((block) => ({
+        id: `${block.type}-${block.nightDate}`,
+        title: BLOCK_TITLES[block.type],
+        start: wallClock(block.start, zone),
+        end: wallClock(block.end, zone),
+        ...COLORS[block.type],
+        extendedProps: { from: block.start, to: block.end, link: null },
+      })),
+    ],
+    [events, blocks, zone],
   );
 
-  const handleEventClick = useCallback((info: EventClickArg) => {
-    info.jsEvent.preventDefault();
-    const start = info.event.start;
-    if (!start) {
-      return;
-    }
-    setSelectedEvent({
-      title: info.event.title,
-      time: formatEventTime(start, info.event.end, info.event.allDay),
-    });
-  }, []);
+  const googleUrl = shownStart
+    ? `https://calendar.google.com/calendar/r/week/${shownStart.getFullYear()}/${shownStart.getMonth() + 1}/${shownStart.getDate()}`
+    : "https://calendar.google.com/calendar/r/week";
 
-  function changeView(view: string) {
-    calendarRef.current?.getApi().changeView(view);
+  function handleDatesSet(info: DatesSetArg) {
+    setTitle(info.view.title);
+    setView(info.view.type);
+    setShownStart(info.start);
+    onRangeChange?.(info.start, info.end);
   }
 
-  const moved =
-    plan !== null &&
-    (plan.sleepStart.getHours() !== 23 ||
-      plan.sleepStart.getMinutes() !== 0 ||
-      plan.hours < 8);
-  const hasAllDayEvents =
-    visibleRange !== null &&
-    events.some((event) => {
-      if (!event.allDay || event.remoteSleeper) {
-        return false;
-      }
-      const eventStart = localDateFromCalendarDate(event.start);
-      const eventEnd = localDateFromCalendarDate(event.end);
-      return eventStart < visibleRange.end && eventEnd > visibleRange.start;
+  function handleEventClick(info: EventClickArg) {
+    info.jsEvent.preventDefault();
+    const { from, to, link } = info.event.extendedProps;
+    setSelected({
+      title: info.event.title,
+      time: `${timeLabel(from, zone)} to ${timeLabel(to, zone)}`,
+      link,
     });
+  }
+
+  const api = () => calendarRef.current?.getApi();
 
   return (
-    <section className="w-full text-[#1f2937]">
-      <p className="mb-4 text-sm text-[#374151] sm:text-base">
-        <span className="font-semibold">Tonight: sleep </span>
-        {plan ? formatSleepRange(plan.sleepStart, plan.sleepEnd) : "11 PM – 7 AM"}
-        {plan && moved && (
-          <span className="ml-2 text-[#6b7280]">· {plan.reason}</span>
-        )}
-      </p>
-
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
+    <section aria-label="Your calendar" className="flex h-full min-h-0 flex-col gap-3 text-[#1f2937]">
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" onClick={() => api()?.today()} className={buttonStyle}>
+          Today
+        </button>
+        <button type="button" aria-label="Previous" onClick={() => api()?.prev()} className={buttonStyle}>
+          ‹
+        </button>
+        <button type="button" aria-label="Next" onClick={() => api()?.next()} className={buttonStyle}>
+          ›
+        </button>
+        <h2 className="mr-auto px-1 text-lg font-semibold">{title || "Calendar"}</h2>
+        {[
+          ["Day", "timeGridDay"],
+          ["Week", "timeGridWeek"],
+          ["Month", "dayGridMonth"],
+        ].map(([label, name]) => (
           <button
+            key={name}
             type="button"
-            onClick={() => calendarRef.current?.getApi().today()}
-            className="rounded-lg border border-[#d1d5db] bg-white px-3 py-2 text-sm font-medium text-[#374151] hover:bg-[#f9fafb] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3977b8]"
+            aria-pressed={view === name}
+            onClick={() => api()?.changeView(name)}
+            className={`${buttonStyle} ${view === name ? "!bg-[#e8eef6] !text-[#24476b]" : ""}`}
           >
-            Today
+            {label}
           </button>
-          <div className="flex overflow-hidden rounded-lg border border-[#d1d5db] bg-white">
-            <button
-              type="button"
-              aria-label="Previous"
-              onClick={() => calendarRef.current?.getApi().prev()}
-              className="px-3 py-2 text-base text-[#374151] hover:bg-[#f9fafb] focus-visible:outline-2 focus-visible:outline-[#3977b8]"
-            >
-              ‹
-            </button>
-            <button
-              type="button"
-              aria-label="Next"
-              onClick={() => calendarRef.current?.getApi().next()}
-              className="border-l border-[#e5e7eb] px-3 py-2 text-base text-[#374151] hover:bg-[#f9fafb] focus-visible:outline-2 focus-visible:outline-[#3977b8]"
-            >
-              ›
-            </button>
-          </div>
-        </div>
-
-        <h2 className="order-first w-full text-center text-lg font-semibold text-[#1f2937] sm:order-none sm:w-auto sm:text-left">
-          {viewTitle || "Calendar"}
-        </h2>
-
-        <div className="flex items-center rounded-lg border border-[#d1d5db] bg-white p-1">
-          {[
-            { label: "Day", view: "timeGridDay" },
-            { label: "Week", view: "timeGridWeek" },
-            { label: "Month", view: "dayGridMonth" },
-          ].map(({ label, view }) => (
-            <button
-              key={view}
-              type="button"
-              aria-pressed={currentView === view}
-              onClick={() => changeView(view)}
-              className={`rounded-md px-2.5 py-1.5 text-xs font-medium transition sm:px-3 sm:text-sm ${
-                currentView === view
-                  ? "bg-[#e8eef6] text-[#24476b]"
-                  : "text-[#4b5563] hover:bg-[#f3f4f6]"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="sleep-calendar overflow-hidden rounded-xl border border-[#e5e7eb] bg-white">
-        {now && isMobile !== null ? (
-          <FullCalendar
-            ref={calendarRef}
-            plugins={calendarPlugins}
-            initialView={isMobile ? "timeGridDay" : "timeGridWeek"}
-            firstDay={now.getDay()}
-            headerToolbar={false}
-            height={calendarHeight}
-            expandRows
-            nowIndicator
-            scrollTime="00:00:00"
-            scrollTimeReset={false}
-            slotMinTime="00:00:00"
-            slotMaxTime="24:00:00"
-            slotDuration="01:00:00"
-            slotLabelFormat={{
-              hour: "numeric",
-              hour12: true,
-            }}
-            eventTimeFormat={{
-              hour: "numeric",
-              minute: "2-digit",
-              hour12: true,
-            }}
-            displayEventEnd
-            allDaySlot={hasAllDayEvents}
-            events={calendarEvents}
-            datesSet={handleDatesSet}
-            eventClick={handleEventClick}
-            eventClassNames={(arg) => {
-              const { start, end } = arg.event;
-              return start &&
-                end &&
-                !arg.event.allDay &&
-                !arg.event.extendedProps.isSleepPlan &&
-                end.getTime() - start.getTime() < 60 * MINUTE_IN_MS
-                ? ["sleep-calendar-short-event"]
-                : [];
-            }}
-            eventContent={(info) => (
-              info.event.extendedProps.isSleepPlan &&
-              info.event.start &&
-              info.event.end ? (
-                <div className="sleep-calendar-sleep-label whitespace-nowrap px-1 py-0.5 text-[10px] font-semibold leading-tight">
-                  Sleep {formatSleepRange(
-                    info.event.start,
-                    info.event.end,
-                  )}
-                </div>
-              ) : info.event.start &&
-                info.event.end &&
-                !info.event.allDay &&
-                info.event.end.getTime() - info.event.start.getTime() <
-                  60 * MINUTE_IN_MS ? (
-                <div className="sleep-calendar-short-label whitespace-nowrap px-1 text-[10px] font-medium leading-none">
-                  {formatClock(info.event.start)} {info.event.title}
-                </div>
-              ) : (
-                <div className="flex h-full flex-col overflow-hidden px-1 py-0.5 leading-tight">
-                  {info.timeText && (
-                    <span className="truncate text-[10px] font-medium">
-                      {info.timeText}
-                    </span>
-                  )}
-                  <span className="truncate text-xs font-semibold">
-                    {info.event.title}
-                  </span>
-                </div>
-              )
-            )}
-          />
-        ) : (
-          <div style={{ height: calendarHeight }} aria-hidden="true" />
+        ))}
+        {googleLink && (
+          <a
+            href={googleUrl}
+            target="_blank"
+            rel="noreferrer"
+            className={`${buttonStyle} inline-flex items-center !text-[#1a56c4]`}
+          >
+            Open in Google Calendar ↗
+          </a>
         )}
       </div>
 
-      {selectedEvent && (
+      <div className="sleep-calendar min-h-0 flex-1 overflow-hidden rounded-xl border border-[#e5e7eb] bg-white">
+        <FullCalendar
+          ref={calendarRef}
+          plugins={calendarPlugins}
+          initialView={isMobile ? "timeGridDay" : "timeGridWeek"}
+          initialDate={today}
+          now={today}
+          firstDay={new Date(today).getDay()}
+          headerToolbar={false}
+          height="100%"
+          expandRows
+          nowIndicator
+          // Keeps a 5-minute block from pushing the sleep block beside it.
+          eventMinHeight={11}
+          scrollTime="00:00:00"
+          scrollTimeReset={false}
+          slotDuration="01:00:00"
+          slotLabelFormat={{ hour: "numeric", hour12: true }}
+          eventTimeFormat={{ hour: "numeric", minute: "2-digit", hour12: true }}
+          allDaySlot={false}
+          events={calendarEvents}
+          datesSet={handleDatesSet}
+          eventClick={handleEventClick}
+          eventClassNames={(arg) => {
+            const { start, end } = arg.event;
+            return start && end && end.getTime() - start.getTime() < 3_600_000 ? ["sleep-calendar-short-event"] : [];
+          }}
+          eventContent={(info) => (
+            <div className="sleep-calendar-label">
+              <b>{info.event.title}</b>
+              <span>{info.timeText}</span>
+            </div>
+          )}
+        />
+      </div>
+
+      <p className="text-xs text-[#6b7280]">Times shown in {zone.split("/").pop()?.replaceAll("_", " ")}.</p>
+
+      {selected && (
         <div
           role="presentation"
-          onClick={() => setSelectedEvent(null)}
+          onClick={() => setSelected(null)}
           className="fixed inset-0 z-50 flex items-end justify-center bg-black/30 p-4 sm:items-center"
         >
           <div
@@ -400,20 +200,23 @@ export default function SleepCalendar({
             aria-modal="true"
             aria-labelledby="calendar-event-title"
             onClick={(event) => event.stopPropagation()}
-            className="w-full max-w-sm rounded-xl border border-[#e5e7eb] bg-white p-5 text-[#1f2937] shadow-xl"
+            className="w-full max-w-sm rounded-xl border border-[#e5e7eb] bg-white p-5 shadow-xl"
           >
-            <h2
-              id="calendar-event-title"
-              className="text-base font-semibold"
-            >
-              {selectedEvent.title}
+            <h2 id="calendar-event-title" className="font-semibold">
+              {selected.title}
             </h2>
-            <p className="mt-2 text-sm text-[#4b5563]">{selectedEvent.time}</p>
-            <button
-              type="button"
-              onClick={() => setSelectedEvent(null)}
-              className="mt-5 w-full rounded-lg bg-[#f3f4f6] px-4 py-2.5 text-sm font-medium text-[#374151] hover:bg-[#e5e7eb] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3977b8]"
-            >
+            <p className="mt-2 text-sm text-[#4b5563]">{selected.time}</p>
+            {selected.link && (
+              <a
+                href={selected.link}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-3 inline-block text-sm font-medium text-[#1a56c4] underline"
+              >
+                Open in Google Calendar ↗
+              </a>
+            )}
+            <button type="button" autoFocus onClick={() => setSelected(null)} className={`${buttonStyle} mt-4 w-full`}>
               Close
             </button>
           </div>

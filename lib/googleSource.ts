@@ -1,0 +1,244 @@
+// Reads and writes the user's primary Google Calendar. Blocks carry the same
+// private labels this app has always used, so older events are recognized.
+import type { Block, CalendarData, PlannerEvent, Source } from "./sleepPlanner";
+import { dateKey } from "./sleepPlanner";
+
+const API = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
+const MANAGED = ["sleep", "wind-down", "nap"];
+const IGNORED_TYPES = ["workingLocation", "birthday", "outOfOffice"];
+const DAY = 86_400_000;
+const NIGHTS = 7;
+const HISTORY_DAYS = 28;
+
+export class CalendarError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "CalendarError";
+  }
+}
+
+type GoogleTime = { date?: string; dateTime?: string };
+
+type GoogleEvent = {
+  id: string;
+  recurringEventId?: string;
+  summary?: string;
+  status?: string;
+  transparency?: string;
+  visibility?: string;
+  eventType?: string;
+  htmlLink?: string;
+  locked?: boolean;
+  organizer?: { self?: boolean };
+  attendees?: { email?: string; displayName?: string; self?: boolean; resource?: boolean; responseStatus?: string }[];
+  start?: GoogleTime;
+  end?: GoogleTime;
+  extendedProperties?: { private?: Record<string, string> };
+};
+
+export function toBlock(item: GoogleEvent, zone: string): Block | null {
+  const labels = item.extendedProperties?.private;
+  if (labels?.remoteSleeper !== "true" || !item.start?.dateTime || !item.end?.dateTime) return null;
+  const type = labels.suggestionType ?? (item.summary === "Sleep" ? "sleep" : null);
+  if (!type || !MANAGED.includes(type)) return null;
+  const start = Date.parse(item.start.dateTime);
+  return {
+    id: item.id,
+    type: type as Block["type"],
+    nightDate: labels.nightDate ?? dateKey(start - 12 * 3_600_000, zone),
+    start,
+    end: Date.parse(item.end.dateTime),
+  };
+}
+
+export function toEvent(item: GoogleEvent): PlannerEvent | null {
+  if (item.extendedProperties?.private?.remoteSleeper === "true") return null;
+  if (item.status === "cancelled" || item.transparency === "transparent") return null;
+  if (!item.start?.dateTime || !item.end?.dateTime) return null;
+  if (item.eventType && IGNORED_TYPES.includes(item.eventType)) return null;
+  const attendees = (item.attendees ?? []).filter((person) => !person.resource);
+  const me = attendees.find((person) => person.self);
+  if (me?.responseStatus === "declined") return null;
+  const others = attendees
+    .filter((person) => !person.self && person.email)
+    .map((person) => ({ email: person.email!.toLowerCase(), name: person.displayName ?? "" }));
+  const start = Date.parse(item.start.dateTime);
+  const end = Date.parse(item.end.dateTime);
+  if (!(end > start)) return null;
+  return {
+    id: item.id,
+    seriesId: item.recurringEventId ?? null,
+    title: item.summary || "Untitled event",
+    start,
+    end,
+    status: me?.responseStatus === "needsAction" || me?.responseStatus === "tentative" ? "pending" : "fixed",
+    others,
+    // Only events nobody else is invited to can be moved, so no one gets an email.
+    canMove: others.length === 0 && item.organizer?.self === true && !item.locked,
+    private: item.visibility === "private" || item.visibility === "confidential",
+    link: item.htmlLink ?? null,
+  };
+}
+
+export function googleSource(accessToken: string, zone: string, onSignedOut: () => void): Source {
+  async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+    let response: Response;
+    try {
+      response = await fetch(`${API}${path}`, {
+        ...options,
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          ...(options.body ? { "Content-Type": "application/json" } : {}),
+        },
+      });
+    } catch {
+      throw new CalendarError("Couldn't reach Google Calendar. Check your connection.", 0);
+    }
+    if (response.status === 401) {
+      onSignedOut();
+      throw new CalendarError("Sign in to Google again to keep your calendar up to date.", 401);
+    }
+    if (response.status === 204) return null as T;
+    const body = await response.json().catch(() => null);
+    if (!response.ok) {
+      throw new CalendarError(
+        body?.error?.message ?? `Google Calendar returned an error (${response.status}).`,
+        response.status,
+      );
+    }
+    return body as T;
+  }
+
+  async function list(from: number, to: number, managedOnly = false) {
+    const items: GoogleEvent[] = [];
+    let calendarZone: string | null = null;
+    let pageToken: string | undefined;
+    do {
+      const params = new URLSearchParams({
+        singleEvents: "true",
+        orderBy: "startTime",
+        maxResults: "2500",
+        timeMin: new Date(from).toISOString(),
+        timeMax: new Date(to).toISOString(),
+      });
+      if (managedOnly) params.set("privateExtendedProperty", "remoteSleeper=true");
+      if (pageToken) params.set("pageToken", pageToken);
+      const page: { items?: GoogleEvent[]; timeZone?: string; nextPageToken?: string } = await request(`?${params}`);
+      items.push(...(page.items ?? []));
+      calendarZone = page.timeZone ?? calendarZone;
+      pageToken = page.nextPageToken;
+    } while (pageToken);
+    return { items, zone: calendarZone };
+  }
+
+  const present = <T,>(value: T | null): value is T => value !== null;
+
+  async function inOrder(tasks: (() => Promise<unknown>)[]) {
+    let done = 0;
+    for (const task of tasks) {
+      try {
+        await task();
+      } catch (error) {
+        const detail = error instanceof Error ? error.message : "The request failed.";
+        throw new CalendarError(
+          `Saved ${done} of ${tasks.length} changes, then stopped. ${detail}`,
+          error instanceof CalendarError ? error.status : 0,
+        );
+      }
+      done += 1;
+    }
+  }
+
+  const remove = (id: string) => request(`/${encodeURIComponent(id)}`, { method: "DELETE" });
+
+  return {
+    sample: false,
+
+    async load({ history = false } = {}): Promise<CalendarData> {
+      const now = Date.now();
+      const from = now - (history ? HISTORY_DAYS : 1) * DAY;
+      const { items, zone: calendarZone } = await list(from, now + (NIGHTS + 2) * DAY);
+      const all = items.map(toEvent).filter(present);
+      return {
+        now,
+        nights: NIGHTS,
+        zone: calendarZone,
+        // Recent past events still shape tonight, so keep one day of them.
+        events: all.filter((event) => event.end > now - DAY),
+        history: all.filter((event) => event.end <= now),
+        blocks: items.map((item) => toBlock(item, zone)).filter(present),
+      };
+    },
+
+    async range(from, to) {
+      const { items } = await list(from, to);
+      return items.map(toEvent).filter(present);
+    },
+
+    async sync(desired) {
+      const now = Date.now();
+      const { items } = await list(now - DAY, now + (NIGHTS + 2) * DAY, true);
+      const id = (block: Block) => `${block.nightDate}:${block.type}`;
+      const existing = new Map<string, Block>();
+      const extra: Block[] = [];
+      for (const block of items.map((item) => toBlock(item, zone)).filter(present)) {
+        if (block.start <= now) continue;
+        if (existing.has(id(block))) extra.push(block);
+        else existing.set(id(block), block);
+      }
+
+      const tasks: (() => Promise<unknown>)[] = [];
+      for (const block of desired) {
+        const match = existing.get(id(block));
+        existing.delete(id(block));
+        if (match && match.start === block.start && match.end === block.end) continue;
+        const body = JSON.stringify({
+          summary: block.title,
+          description: block.description,
+          start: { dateTime: new Date(block.start).toISOString(), timeZone: zone },
+          end: { dateTime: new Date(block.end).toISOString(), timeZone: zone },
+          visibility: "private",
+          transparency: "opaque",
+          reminders: {
+            useDefault: false,
+            overrides: block.type === "sleep" ? [] : [{ method: "popup", minutes: 0 }],
+          },
+          extendedProperties: {
+            private: { remoteSleeper: "true", suggestionType: block.type, nightDate: block.nightDate },
+          },
+        });
+        tasks.push(() =>
+          match?.id
+            ? request(`/${encodeURIComponent(match.id)}`, { method: "PATCH", body })
+            : request("", { method: "POST", body }),
+        );
+      }
+      for (const block of [...existing.values(), ...extra]) {
+        if (block.id) tasks.push(() => remove(block.id!));
+      }
+      await inOrder(tasks);
+    },
+
+    async move(eventId, start, end) {
+      const body = JSON.stringify({
+        start: { dateTime: new Date(start).toISOString(), timeZone: zone },
+        end: { dateTime: new Date(end).toISOString(), timeZone: zone },
+      });
+      await request(`/${encodeURIComponent(eventId)}?sendUpdates=none`, { method: "PATCH", body });
+    },
+
+    async remove() {
+      const now = Date.now();
+      const { items } = await list(now - DAY, now + 60 * DAY, true);
+      const mine = items
+        .map((item) => toBlock(item, zone))
+        .filter(present)
+        .filter((block) => block.end > now && block.id);
+      await inOrder(mine.map((block) => () => remove(block.id!)));
+      return mine.length;
+    },
+  };
+}

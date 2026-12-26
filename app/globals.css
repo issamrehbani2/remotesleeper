@@ -110,26 +110,30 @@ body {
   padding: 0;
 }
 
-.sleep-calendar .fc .fc-scroller-liquid-absolute {
-  overflow-y: hidden !important;
-}
-
 .sleep-calendar .fc .fc-timegrid .fc-daygrid-body-natural .fc-daygrid-day-events {
   margin-bottom: 0;
 }
 
 .sleep-calendar .fc .sleep-calendar-short-event {
-  min-height: 34px;
-  overflow: visible;
-  z-index: 5;
+  min-height: 11px;
 }
 
-.sleep-calendar .fc .sleep-calendar-short-event .fc-event-main,
-.sleep-calendar .fc .sleep-calendar-short-event .fc-event-main-frame,
-.sleep-calendar .fc .sleep-calendar-short-label,
-.sleep-calendar .fc .sleep-calendar-sleep-label {
-  overflow: visible;
+.sleep-calendar .sleep-calendar-label {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  padding: 1px 4px;
+  font-size: 11px;
+  line-height: 1.25;
   white-space: nowrap;
+}
+
+.sleep-calendar .sleep-calendar-short-event .sleep-calendar-label {
+  flex-direction: row;
+  gap: 4px;
+  padding-block: 0;
+  font-size: 10px;
 }
 
 .sleep-calendar .fc .fc-event {
@@ -155,4 +159,19 @@ body {
 .sleep-calendar .fc .fc-daygrid-day-number {
   color: #374151;
   text-decoration: none;
+}
+
+.night-bar,
+.night-lantern {
+  transition:
+    left 0.9s ease,
+    width 0.9s ease,
+    background-color 0.9s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .night-bar,
+  .night-lantern {
+    transition: none;
+  }
 }
