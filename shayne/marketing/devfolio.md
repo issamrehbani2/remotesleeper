@@ -13,7 +13,10 @@ Remote Sleeper keeps your booking link in step with your sleep, so clients in ot
 Remote workers have clients all over the world, so calls get booked at any hour. They want to stay healthy, but they need the income, so they say yes to the 2 AM call. We spoke to [number] nomads in Chiang Mai: [number] had taken a night call in the past two weeks. "[Exact quote]"
 
 **What it does**
-Remote Sleeper connects to Google Calendar and gives clients a booking link showing open times in their own time zone. Those times are chosen to protect your sleep. After a short night or a run of late calls, late slots close. For calls that do land, it plans your sleep window, meals, a nap and a coffee cutoff. Clients only see open times, never why.
+Remote Sleeper connects to Google Calendar and gives clients a booking link showing open times in their own time zone. Those times are chosen to protect your sleep. After a short night or a run of late calls, late slots close. For calls that do land, it plans your sleep window, meals, a nap and a coffee cutoff. Nomads move often, so when your time zone changes it recalculates open times. Clients only see open times, never why.
+
+**Why it matters for longevity**
+In a study of 60,977 adults, [regular sleep timing predicted mortality better than sleep length](https://pubmed.ncbi.nlm.nih.gov/37995126/). This is a link, not proof of cause. Calls at random hours break regularity, and Remote Sleeper is built to protect sleep from them.
 
 **What's different**
 Booking links and sleep-aware schedulers tend to assume a regular pattern. Remote workers get irregular calls from random time zones, so our open times change after a short night or a run of late calls.
@@ -36,4 +39,7 @@ General guidance and estimates, not medical advice.
 [List it]. Started from the create-next-app template.
 
 **Next**
-A pilot with Chiang Mai coworking spaces and nomad groups. Free for one booking link, paid for several clients or teams.
+- A 3 question check after each call: was it productive, what came of it, and did it make money. Over time you can see what late calls are really worth.
+- Sleep read from rings and watches instead of typed in.
+- An assistant that runs the day for you and asks before it changes anything.
+- A pilot with Chiang Mai coworking spaces and nomad groups. Free for one booking link, paid for several clients or teams.
