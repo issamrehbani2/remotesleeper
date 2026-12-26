@@ -90,6 +90,17 @@
 - Tell everyone on the call and get their agreement before recording. Some places require consent from all parties.
 - Recordings and notes go to a third party service, so say so in the privacy note.
 
+**I. Assistant helper (after the weekend, name to be chosen)**
+- A voice or chat helper that runs the rest of the app.
+- Morning: "You slept four and a half hours. I've closed tonight's late slots."
+- After a call: asks the 3 outcome questions out loud.
+- Before a late call: suggests a nap, and coffee only if the caffeine cutoff allows.
+- After travel: flags calls that now fall in sleep time and drafts messages to those clients.
+- It suggests and drafts. It never sends, moves or cancels anything without the user's OK.
+- Do not call it Jarvis (a Marvel character name).
+- Before feeding wearable data to an AI model, check each provider's API terms. Some restrict it.
+- Pitch line only this weekend: "Next, an assistant that runs this for you."
+
 **Weekend priority:** G only after the bad night demo works. H is a plan, not a feature.
 
 ---
