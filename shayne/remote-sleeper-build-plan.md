@@ -216,3 +216,77 @@ The current script is in `presentation/demo-script.md`. Only say and show what w
 - [ ] What was built this weekend, and anything reused (including the create-next-app template)
 - [ ] Link to the working app and the demo video
 - [ ] Plan after the hackathon (coworking pilot)
+
+---
+
+## 8. Recovery protocol
+
+**Be a remote sleeper.** Recover from work, sleep better as a remote worker.
+
+**Challenge:** ongoing rumination, work thoughts and emotional arousal can make falling asleep harder.
+**Solution:** lower mental and physical arousal with pre-meeting sleep protection and post-meeting recovery.
+
+### What the app asks
+- When does your last meeting end?
+- When do you intend to sleep?
+- Do you have an early meeting next day?
+- What is your normal sleep and wake pattern?
+
+Then it makes a 5, 15 or 30 minute recovery routine.
+
+### Three stages
+1. **Pre-meeting sleep protection** (before work)
+2. **Post-meeting brain recovery** (straight after work)
+3. **Body clock routine** (long term): personalised sleep and wake schedule, light timing, caffeine and meal timing, sleep duration tracking, recovery trends and consistency scores
+
+Tools across the stages: meeting preparation, digital shutdown, 3 minute brain dump, 5 minute guided breathing, lying body scan, personal wind-down routine, reminders for caffeine, meals and light.
+
+### Before the meeting
+| Step | Why |
+|---|---|
+| No caffeine within about 9 hours of planned sleep | Less leftover stimulation |
+| Eat the main meal earlier, no heavy meal just before bed | Comfort |
+| Avoid bright light if close to bedtime | Protects the body clock |
+| Write meeting goals and open tasks | Less to carry in your head |
+| 5 to 10 minutes of gentle walking or stretching | Less physical tension |
+| Prepare a cool, dark bedroom | Nothing left to do after the call |
+
+### Brain dump
+- Before the call: "What must I get done in this meeting?"
+- After the call: "What is the first thing I'll do when I wake up?", plus a short to-do list.
+- Then the 3 question meeting check (section G), if the user wants it.
+
+### Example: meeting ends 2:00 AM, bed at 2:45 AM
+This is the full 45 minute version. The 5, 15 and 30 minute versions drop steps from the end of this list, keeping shutdown and brain dump.
+
+| Time | Step | What to do |
+|---|---|---|
+| 02:00 to 02:05 | Digital shutdown | Close work apps, silence notifications, shut the laptop |
+| 02:05 to 02:10 | Brain dump | Write unfinished tasks, thoughts and tomorrow's priorities |
+| 02:10 to 02:15 | Calm down | Guided slow breathing and progressive muscle relaxation |
+| 02:15 to 02:30 | Physical wind-down | Gentle stretching, dim light, optional warm shower |
+| 02:30 to 02:45 | Mental wind-down | Reading, body scan or guided relaxation, nothing about work |
+| 02:45 | Sleep | Cool, dark, quiet room |
+
+### How we would measure it
+| Measure | What it shows | How |
+|---|---|---|
+| Total sleep time | Enough recovery | Entered, later from a wearable |
+| Sleep regularity | Body clock consistency | Bed and wake times |
+| Time to fall asleep | Difficulty switching off | Self-estimate |
+| Time awake after falling asleep | Broken sleep | Self-estimate |
+| Sleep debt | Missed sleep building up | Need minus actual |
+
+These measure sleep. They do not show a longevity effect.
+
+### Evidence check
+| Part | What we found |
+|---|---|
+| Brain dump | Small lab study (57 young adults): writing a to-do list meant falling asleep about 9 minutes faster than writing about finished tasks. https://pmc.ncbi.nlm.nih.gov/articles/PMC5758411 |
+| Rumination | Linked to taking longer to fall asleep, evidence mixed. https://pubmed.ncbi.nlm.nih.gov/19622710/ |
+| Warm shower | Helps in a review of studies, best about 1 to 2 hours before bed, so less certain 30 minutes before. https://pubmed.ncbi.nlm.nih.gov/31102877/ |
+| Breathing, muscle relaxation, body scan | Not yet checked. Do not claim an effect. |
+
+Do not say the routine resets the nervous system or raises melatonin.
+
+**Build priority:** after the bad night demo. If there is time, the smallest version is the brain dump plus a 5 minute timer.
