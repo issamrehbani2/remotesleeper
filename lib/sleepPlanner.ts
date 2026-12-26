@@ -1,7 +1,8 @@
 // Typed entry point to the plain JavaScript planner in ./planner.
 import { advise as adviseJs, isProtected as isProtectedJs } from "./planner/advice.js";
+import { CONFIG } from "./planner/config.js";
 import { applyFollowUp as applyJs, describeHistory as describeJs, followUps as followUpsJs } from "./planner/followups.js";
-import { blockId as blockIdJs, placementProblem as placementProblemJs, desiredBlocks as desiredJs, planWeek as planWeekJs, sleepLength as sleepLengthJs, summarize as summarizeJs } from "./planner/plan.js";
+import { blockId as blockIdJs, clockTimes as clockTimesJs, placementProblem as placementProblemJs, desiredBlocks as desiredJs, planWeek as planWeekJs, sleepLength as sleepLengthJs, summarize as summarizeJs } from "./planner/plan.js";
 import { makeSample as makeSampleJs, sampleSource as sampleSourceJs, SAMPLE_SETTINGS as SAMPLE } from "./planner/sample.js";
 import { freeSlots as freeSlotsJs } from "./planner/slots.js";
 import * as time from "./planner/time.js";
@@ -64,6 +65,8 @@ export type PlanState = {
   placed?: Placed;
   /** The nights to protect, when it isn't all of them. */
   only?: string[];
+  /** This morning's answer to "how long did you sleep?". Stays in the browser. */
+  checkIn?: { date: string; hours: number };
 };
 
 export type CalendarData = {
@@ -114,11 +117,13 @@ export type Night = {
 export type Move = { id: string; start: number; end: number; from: { start: number; end: number } };
 
 export type AdviceAction = {
-  do: "protect" | "move" | "nap" | "keep" | "copy" | "open" | "dismiss" | "accept" | "release";
+  do: "protect" | "move" | "nap" | "keep" | "copy" | "open" | "dismiss" | "accept" | "release" | "tonight";
   label: string;
   primary?: boolean;
   quiet?: boolean;
   window?: number;
+  /** The bedtime to use when protecting a single night. */
+  bedtime?: number;
   groups?: { title: string; moves: Move[] }[];
   night?: string;
   signature?: string;
@@ -150,14 +155,30 @@ export type Decision = {
   title: string;
   detail: string;
   body: string;
+  /** Exactly what the main choice does, one line each. */
+  changes?: string[];
   actions: AdviceAction[];
   preview?: Preview;
+  /** What happens to your sleep, when that isn't what the preview suggests. */
+  outcome?: Preview & { label: string };
+};
+
+/** Tonight's sleep, and the steps that lead up to it. */
+export type Tonight = {
+  start: number;
+  end: number;
+  hours: number;
+  /** These are the suggested times. Nothing is saved yet. */
+  suggested: boolean;
+  state: Night["state"];
+  steps: { id: "coffee" | "calls" | "list" | "sleep" | "wake"; at: number; label: string; note?: string }[];
 };
 
 export type Advice = {
   status: { safe: boolean; title: string; detail: string };
   nights: Night[];
   decisions: Decision[];
+  tonight: Tonight | null;
   /** Habits around the sleep itself, such as a nap. */
   around: { id: string; label: string; time: string }[];
 };
@@ -221,12 +242,16 @@ export const freeSlots = freeSlotsJs as unknown as (input: {
 }) => number[];
 
 export const blockId = blockIdJs as (block: Pick<Block, "nightDate" | "type">) => string;
+export const clockTimes = clockTimesJs as unknown as (block: Block, start: number, end: number, zone: string) => Times;
 export const placementProblem = placementProblemJs as unknown as (
   block: Block,
   times: Times,
   now: number,
   zone: string,
 ) => string | null;
+
+/** Under this, a night is too short. */
+export const MINIMUM_HOURS = CONFIG.minimumHours;
 
 export const summarize = summarizeJs as (nights: Pick<Night, "hours" | "short">[]) => { average: number; short: number };
 export const sleepLength = sleepLengthJs as unknown as (settings: Settings) => number;
@@ -252,6 +277,7 @@ export const createSampleSource = (): Source => {
 export const clockLabel = time.clockLabel as (minutes: number) => string;
 export const dateKey = time.dateKey as (ms: number, zone: string) => string;
 export const minuteOfDay = time.minuteOfDay as (ms: number, zone: string) => number;
+export const tonight = time.tonight as (now: number, zone: string) => string;
 export const nightKeys = time.nightKeys as (now: number, zone: string, count: number) => string[];
 export const wallTime = time.wallTime as (key: string, minutes: number, zone: string) => number;
 export const timeLabel = time.timeLabel as (ms: number, zone: string) => string;
