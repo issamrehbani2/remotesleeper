@@ -24,3 +24,57 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+
+@keyframes sleep-block-shift {
+  0%,
+  12% {
+    left: 21.4286%;
+  }
+  36%,
+  78% {
+    left: 32.1429%;
+  }
+  100% {
+    left: 21.4286%;
+  }
+}
+
+@keyframes client-call-appear {
+  0%,
+  6%,
+  88%,
+  100% {
+    opacity: 0;
+    transform: scaleX(0.35);
+  }
+  14%,
+  78% {
+    opacity: 1;
+    transform: scaleX(1);
+  }
+}
+
+.sleep-timeline-block {
+  left: 21.4286%;
+  width: 57.1429%;
+  animation: sleep-block-shift 24s ease-in-out infinite;
+}
+
+.client-call-block {
+  left: 21.4286%;
+  width: 3.5714%;
+  transform-origin: left center;
+  animation: client-call-appear 24s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sleep-timeline-block,
+  .client-call-block {
+    animation: none;
+  }
+
+  .client-call-block {
+    opacity: 1;
+    transform: none;
+  }
+}
