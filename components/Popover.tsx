@@ -37,6 +37,7 @@ export default function Popover({ label, anchor, below = false, takeFocus = fals
     let frame = 0;
     let last = "";
     let settle = 0;
+    let tall = 0;
     const place = () => {
       frame = requestAnimationFrame(place);
       const card = box.current;
@@ -62,7 +63,9 @@ export default function Popover({ label, anchor, below = false, takeFocus = fals
       // A preview can move the anchor. Following it would pull the button away from the
       // mouse, which ends the preview, and so on. The first moments are for finding it.
       settle += 1;
-      if (settle > SETTLE && card.matches(":hover")) return;
+      // Unless it grew, when it may need to move up to stay on screen.
+      if (settle > SETTLE && card.matches(":hover") && card.offsetHeight === tall) return;
+      tall = card.offsetHeight;
       const target = find.current()?.getBoundingClientRect();
       const { offsetWidth: width, offsetHeight: height } = card;
       const fit = (value: number, size: number, room: number) => Math.max(EDGE, Math.min(value, room - size - EDGE));

@@ -752,7 +752,7 @@ export default function WeekScreen({
               onPreview={setTrying}
               onOpen={openSuggestion}
               onEditEvent={clicked && (() => setEditing(openEvent(clicked, state.settings.marks)))}
-              onDetails={popup?.kind === "suggestion" && popup.quick ? () => show({ ...popup, quick: false }) : undefined}
+              quick={popup?.kind === "suggestion" && !!popup.quick}
             />
           ) : (
             <NightCard

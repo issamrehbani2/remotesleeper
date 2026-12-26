@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import {
   MINIMUM_HOURS,
   hoursLabel,
@@ -83,18 +84,19 @@ type SuggestionProps = {
   onOpen: (id: string) => void;
   /** Opens the meeting that was clicked, to change it by hand. */
   onEditEvent?: () => void;
-  /** Set when a change brought this up by itself. Only what's needed to decide is shown. */
-  onDetails?: () => void;
+  /** Set when a change brought this up by itself. */
+  quick: boolean;
 };
 
-/** What is wrong, what would fix it, and the buttons to do it. */
-export function SuggestionCard({ decision, advice, zone, busy, copied, onAction, onPreview, onOpen, onEditEvent, onDetails }: SuggestionProps) {
-  const quick = onDetails !== undefined;
+/** What is wrong and the buttons to fix it. The reasons wait behind a button. */
+export function SuggestionCard({ decision, advice, zone, busy, copied, onAction, onPreview, onOpen, onEditEvent, quick }: SuggestionProps) {
+  const [expanded, setExpanded] = useState(decision.id.startsWith("late:")); // its new times are in there
   const { nights, decisions } = advice;
   const change = decision.outcome ?? (decision.preview?.sleep.length ? decision.preview : undefined);
-  const sides = change && !quick ? compare(nights, nightsAfter(nights, change), decision.focus, zone) : null;
+  const sides = change ? compare(nights, nightsAfter(nights, change), decision.focus, zone) : null;
   const hasPrimary = decision.actions.some((action) => action.primary);
   const kind = quick ? "Quick decision" : !hasPrimary ? "Good to know" : ["start", "shift", "checkin"].includes(decision.id) ? "Our suggestion" : "Needs your attention";
+  const aboutMeeting = /^(invite|late|clash|short):/.test(decision.id);
   const at = decisions.indexOf(decision);
   const next = decisions[(at + 1) % decisions.length];
 
@@ -105,25 +107,6 @@ export function SuggestionCard({ decision, advice, zone, busy, copied, onAction,
         {!quick && decisions.length > 1 && <span className="font-normal text-[#C9AEB3]"> · {at + 1} of {decisions.length}</span>}
       </p>
       <h2 className={`${heading} mt-1 text-2xl leading-tight`}>{decision.title}</h2>
-      <p className="mt-1.5 text-[#EBD9DC]">
-        {decision.detail} {!(sides && decision.outcome) && decision.body}
-      </p>
-      {sides && (
-        <div className="mt-4 flex items-start gap-3 rounded-[14px] bg-[#1D060B] px-4 py-3">
-          <Hours label="Now" side={sides[0]} />
-          <span aria-hidden="true" className="mt-6 text-xl text-[#C9AEB3]">
-            →
-          </span>
-          <Hours label={decision.outcome?.label ?? "With this change"} side={sides[1]} />
-        </div>
-      )}
-      {!quick && decision.changes && (
-        <ul className="mt-3 list-disc pl-5 text-[16px] text-[#EBD9DC]">
-          {decision.changes.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-      )}
       <div className="mt-4 flex flex-col gap-2">
         {decision.actions.map((action) => (
           <button
@@ -136,33 +119,50 @@ export function SuggestionCard({ decision, advice, zone, busy, copied, onAction,
             onPointerLeave={() => onPreview(undefined)}
             onFocus={(event) => event.currentTarget.matches(":focus-visible") && onPreview(previewFor(decision, action))}
             onBlur={() => onPreview(undefined)}
-            // In the quick view, "leave it" is a link, so the fixes stand out.
-            className={action.primary ? gold : quick && action.quiet ? `${link} self-center` : plain}
+            // "Not now" is a link, so the fixes stand out.
+            className={action.primary ? gold : action.quiet ? `${link} self-center` : plain}
           >
             {action.do === "copy" && copied ? "Copied" : action.label}
           </button>
         ))}
       </div>
-      {quick && (
-        <p className="mt-1 text-center">
-          <button type="button" onClick={onDetails} className={`${link} font-normal text-[#C9AEB3]`}>
-            More details
+      <p className="mt-2 flex justify-between gap-4">
+        <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)} className={link}>
+          {expanded ? "Hide details" : aboutMeeting ? "Meeting details" : "Details"}
+        </button>
+        {!quick && decisions.length > 1 && (
+          <button type="button" onClick={() => onOpen(next.id)} className={`${link} ml-auto`}>
+            Next suggestion
           </button>
-        </p>
-      )}
-      {!quick && (onEditEvent || decisions.length > 1) && (
-        <p className="mt-2 flex justify-between gap-4">
+        )}
+      </p>
+      {expanded && (
+        <div className="mt-2 border-t border-[#6A3742] pt-3">
+          <p className="text-[#EBD9DC]">
+            {decision.detail} {!(sides && decision.outcome) && decision.body}
+          </p>
+          {sides && (
+            <div className="mt-4 flex items-start gap-3 rounded-[14px] bg-[#1D060B] px-4 py-3">
+              <Hours label="Now" side={sides[0]} />
+              <span aria-hidden="true" className="mt-6 text-xl text-[#C9AEB3]">
+                →
+              </span>
+              <Hours label={decision.outcome?.label ?? "With this change"} side={sides[1]} />
+            </div>
+          )}
+          {decision.changes && (
+            <ul className="mt-3 list-disc pl-5 text-[16px] text-[#EBD9DC]">
+              {decision.changes.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          )}
           {onEditEvent && (
-            <button type="button" onClick={onEditEvent} className={link}>
+            <button type="button" onClick={onEditEvent} className={`${link} mt-2`}>
               Open this meeting
             </button>
           )}
-          {decisions.length > 1 && (
-            <button type="button" onClick={() => onOpen(next.id)} className={`${link} ml-auto`}>
-              Next suggestion
-            </button>
-          )}
-        </p>
+        </div>
       )}
     </section>
   );
