@@ -521,6 +521,13 @@ footer nav{display:flex;flex-wrap:wrap;gap:4px 20px}footer nav a{padding:10px 0;
  .end .joins .said{grid-column:1/-1}
 }
 #top .picker .find{z-index:40}
+/* two calendar buttons, one under the other, always the same size */
+#top .joins,.end .joins{display:grid;grid-template-columns:minmax(0,1fr);width:max-content;max-width:100%;gap:8px}
+.end .joins{margin-inline:auto}
+#top .joins .btn,.end .joins .btn{width:100%;min-height:52px;padding:4px 20px;border-radius:40px;line-height:1.15}
+#top .joins .btn.gold,.end .joins .btn.gold{grid-column:auto;order:0}
+.joins .btn small{font-size:15px}
+@media (max-width:900px){#top .joins,.end .joins{width:100%}#top .joins .btn,.end .joins .btn{min-height:50px;border-radius:30px}}
 </style>
 </head>
 <body>
@@ -542,9 +549,8 @@ footer nav{display:flex;flex-wrap:wrap;gap:4px 20px}footer nav a{padding:10px 0;
   <div class="acts">
    <p class="tag">Book. Rest.</p>
    <div class="joins" role="group" aria-label="Sign up">
-    <button type="button" class="btn line soon cta">Join</button>
     <button type="button" class="btn gold cta" onclick="rsConnect(this)">Connect Google Calendar</button>
-    <button type="button" class="btn line soon quiet">Connect Apple Calendar</button>
+    <button type="button" class="btn line soon quiet">Connect Apple Calendar <small>Coming soon</small></button>
     <p class="said" role="status"></p>
    </div>
   </div>
@@ -585,7 +591,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:4px 20px}footer nav a{padding:10px 0;
   <p class="lead">Slept four and a half hours? Watch the slots near your sleep.</p>
   <div class="seg" role="group" aria-label="Last night's sleep"><button type="button" data-short="0" aria-pressed="true">Full sleep</button><button type="button" data-short="1" aria-pressed="false">Short sleep</button></div>
  </div>
- <p class="sample">Coming soon. Sample data: a drawing of the idea, not a screenshot of the app.</p>
+ <p class="sample">Preview of what's next. Sample data.</p>
  <div class="views">
   <div class="view mine">
    <h3>What you see</h3>
@@ -632,7 +638,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:4px 20px}footer nav a{padding:10px 0;
 
 <section class="how m" id="how">
  <div class="howh"><h2>How it works</h2>
-  <p class="today"><b>In the app today:</b> Google sign-in, a read-only view of the next 7 days of your calendar. <b>Everything below is coming soon.</b></p></div>
+  <p class="today"><b>In the app today:</b> Google sign-in, a sleep plan based on your calendar, and adding what you choose to Google Calendar. <b>Everything below is coming soon.</b></p></div>
  <div class="howg">
   <ol class="mer">
    <li><h3>Before the call</h3><p>Wind-down kept free, meeting goals written down, last coffee time.</p></li>
@@ -668,7 +674,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:4px 20px}footer nav a{padding:10px 0;
 
 <section class="priv white m" id="privacy">
  <figure><canvas data-globe="night" role="img" aria-label="The world at night with one gold dot, your city. Lines leaving it carry only times."></canvas></figure>
- <div><h2>Private.</h2><p class="big">Your sleep data stays on your device. Clients only see open times.</p><p class="st">A design rule for the app, not yet built or checked. The times on the lines are samples.</p></div>
+ <div><h2>Private.</h2><p class="big">You choose what goes into your calendar. Clients never see your sleep plan.</p><p class="st">A design rule for the app, not yet built or checked. The times on the lines are samples.</p></div>
 </section>
 
 <section class="why white m" id="evidence">
@@ -698,7 +704,7 @@ footer nav{display:flex;flex-wrap:wrap;gap:4px 20px}footer nav a{padding:10px 0;
  <div class="qa">
   <div><h3>Do I need a wearable?</h3><p>No. You will enter your sleep.</p></div>
   <div><h3>Do clients see my sleep?</h3><p>No. They will see open times.</p></div>
-  <div><h3>Which calendar?</h3><p>Google today, read-only. Apple is coming soon.</p></div>
+  <div><h3>Which calendar?</h3><p>Google today. We only add what you choose. Apple is coming soon.</p></div>
   <div><h3>Is this medical advice?</h3><p>No. General guidance and estimates.</p></div>
  </div>
 </section>
@@ -715,9 +721,8 @@ footer nav{display:flex;flex-wrap:wrap;gap:4px 20px}footer nav a{padding:10px 0;
  <h2 class="echo"><span class="hpre">So you are a remote worker, <b>NOW</b> you can be a</span> <span class="hmain">Remote <br>Sleeper.</span></h2>
  <p class="tag">Book. Rest.</p>
    <div class="joins" role="group" aria-label="Sign up">
-    <button type="button" class="btn line soon cta">Join</button>
     <button type="button" class="btn gold cta" onclick="rsConnect(this)">Connect Google Calendar</button>
-    <button type="button" class="btn line soon quiet">Connect Apple Calendar</button>
+    <button type="button" class="btn line soon quiet">Connect Apple Calendar <small>Coming soon</small></button>
     <p class="said" role="status"></p>
    </div>
 </section>
