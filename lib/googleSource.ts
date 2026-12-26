@@ -99,6 +99,25 @@ export function toBusy(item: GoogleEvent, zone: string): { start: number; end: n
   return { start: wallTime(item.start.date, 0, zone), end: wallTime(item.end.date, 0, zone) };
 }
 
+// Tells Google accounts apart, so people sharing a browser don't share answers.
+// The main calendar's name is the account's email unless it was renamed. Only a
+// scrambled form is returned, because it is used to label saved data.
+export async function googleAccount(accessToken: string): Promise<string> {
+  let response: Response;
+  try {
+    response = await fetch(`${API}?maxResults=1&fields=summary`, { headers: { Authorization: `Bearer ${accessToken}` } });
+  } catch {
+    throw new CalendarError("Couldn't reach Google Calendar. Check your connection.", 0);
+  }
+  if (response.status === 401) throw new CalendarError("Your Google sign-in has expired.", 401);
+  if (!response.ok) throw new CalendarError(`Google Calendar returned an error (${response.status}).`, response.status);
+  const name: unknown = (await response.json()).summary;
+  // Without a name, start fresh rather than risk showing someone else's answers.
+  if (typeof name !== "string" || !name) return crypto.randomUUID();
+  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(name));
+  return Array.from(new Uint8Array(hash).slice(0, 16), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 export function googleSource(accessToken: string, zone: string, onSignedOut: () => void): Source {
   async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     let response: Response;

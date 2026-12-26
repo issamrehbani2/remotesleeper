@@ -32,6 +32,8 @@ type Undo = { moves: Move[]; placed?: Placed };
 
 type WeekScreenProps = {
   source: Source;
+  /** Labels what is saved for this Google account. The sample week has none. */
+  account?: string;
   initialState: PlanState;
   onStateChange?: (state: PlanState) => void;
   onEdit?: () => void;
@@ -59,6 +61,7 @@ async function syncBlocks(source: Source, state: PlanState) {
 
 export default function WeekScreen({
   source,
+  account,
   initialState,
   onStateChange,
   onEdit,
@@ -108,7 +111,7 @@ export default function WeekScreen({
   useEffect(() => {
     const load = () => {
       // Clients may be looking at the booking link, so keep it fresh in a background tab.
-      const wanted = document.visibilityState === "visible" || (!source.sample && hasBookingLink());
+      const wanted = document.visibilityState === "visible" || (account !== undefined && hasBookingLink(account));
       if (!busyRef.current && !draggingRef.current && wanted) refresh().catch(fail);
     };
     const first = window.setTimeout(() => refresh().catch(fail), 0);
@@ -119,7 +122,7 @@ export default function WeekScreen({
       window.clearInterval(interval);
       document.removeEventListener("visibilitychange", load);
     };
-  }, [refresh, fail, source]);
+  }, [refresh, fail, account]);
 
   const { zone } = state.settings;
 
@@ -405,7 +408,7 @@ export default function WeekScreen({
           onRemove={handleRemove}
           onEdit={onEdit}
           onReset={onReset}
-          booking={slots && <BookingLink slots={slots} busy={busy} />}
+          booking={slots && account && <BookingLink account={account} slots={slots} busy={busy} />}
         />
       </SleepCalendar>
     </main>

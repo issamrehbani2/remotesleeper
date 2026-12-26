@@ -3,11 +3,14 @@
 import { useEffect, useMemo, useState } from "react";
 import Intake from "../../components/Intake";
 import WeekScreen from "../../components/WeekScreen";
-import { googleSource } from "../../lib/googleSource";
+import { CalendarError, googleAccount, googleSource } from "../../lib/googleSource";
 import { SAMPLE_SETTINGS, type PlanState, type Settings } from "../../lib/sleepPlanner";
 import useGoogleCalendar from "../../lib/useGoogleCalendar";
 
-const STORAGE_KEY = "rs-plan";
+// Each Google account has its own answers, even in the same browser.
+const storageKey = (account: string) => `rs-plan:${account}`;
+// Saved before accounts were kept apart, so there's no telling whose they are.
+const OLD_KEYS = ["rs-plan", "rs-host"];
 
 type Saved = PlanState & { done: boolean };
 
@@ -23,9 +26,10 @@ function firstSettings(): Settings {
 }
 
 // Answers stay in this browser. Nothing is sent to a server of ours.
-function readSaved(): Saved {
+function readSaved(account: string): Saved {
   try {
-    const saved = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "null");
+    for (const key of OLD_KEYS) window.localStorage.removeItem(key);
+    const saved = JSON.parse(window.localStorage.getItem(storageKey(account)) ?? "null");
     if (saved?.settings?.usualStart) return saved;
   } catch {
     // Unreadable or blocked storage means starting again.
@@ -33,9 +37,9 @@ function readSaved(): Saved {
   return { settings: firstSettings(), window: null, done: false };
 }
 
-function writeSaved(saved: Saved) {
+function writeSaved(account: string, saved: Saved) {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+    window.localStorage.setItem(storageKey(account), JSON.stringify(saved));
   } catch {
     // The plan still works for this visit.
   }
@@ -43,32 +47,65 @@ function writeSaved(saved: Saved) {
 
 export default function Home() {
   const calendar = useGoogleCalendar();
-  const [saved, setSaved] = useState<Saved | null>(null);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => setSaved(readSaved()), 0);
-    return () => window.clearTimeout(timer);
-  }, []);
-
-  const zone = saved?.settings.zone;
   const { accessToken, signedOut } = calendar;
+  const [session, setSession] = useState<{ token: string; account: string; saved: Saved } | null>(null);
+  const [problem, setProblem] = useState("");
+  const [attempt, setAttempt] = useState(0);
+
+  // Signing in again can switch accounts, so every new sign-in is checked.
+  useEffect(() => {
+    if (!accessToken) return;
+    let stopped = false;
+    googleAccount(accessToken).then(
+      (account) => {
+        if (stopped) return;
+        setProblem("");
+        setSession({ token: accessToken, account, saved: readSaved(account) });
+      },
+      (error) => {
+        if (stopped) return;
+        if (error instanceof CalendarError && error.status === 401) signedOut();
+        setProblem(error instanceof Error ? error.message : "Something went wrong. Please try again.");
+      },
+    );
+    return () => {
+      stopped = true;
+    };
+  }, [accessToken, attempt, signedOut]);
+
+  const current = session?.token === accessToken ? session : null;
+  const saved = current?.saved;
+  const zone = saved?.settings.zone;
   const source = useMemo(
     () => (accessToken && zone ? googleSource(accessToken, zone, signedOut) : null),
     [accessToken, zone, signedOut],
   );
 
-  if (!source || !saved) {
+  if (!source || !current || !saved) {
     return (
-      <main className="flex min-h-[100svh] items-center justify-center bg-[#340C14] px-5 text-lg text-[#EBD9DC]">
-        <p role="status">Loading your plan…</p>
+      <main className="flex min-h-[100svh] flex-col items-center justify-center gap-4 bg-[#340C14] px-5 text-center text-lg text-[#EBD9DC]">
+        <p role={problem ? "alert" : "status"}>{problem || "Loading your plan…"}</p>
+        {problem && (
+          <button
+            type="button"
+            onClick={() => {
+              if (calendar.needsSignIn) return calendar.signInAgain();
+              setProblem("");
+              setAttempt(attempt + 1);
+            }}
+            className="min-h-[52px] rounded-full bg-[#FFC44D] px-8 font-bold text-[#1D060B] focus-visible:outline-3 focus-visible:outline-offset-3 focus-visible:outline-[#FFC44D]"
+          >
+            {calendar.needsSignIn ? "Sign in again" : "Try again"}
+          </button>
+        )}
       </main>
     );
   }
 
   function save(changes: Partial<Saved>) {
     const next = { ...saved!, ...changes };
-    writeSaved(next);
-    setSaved(next);
+    writeSaved(current!.account, next);
+    setSession({ ...current!, saved: next });
   }
 
   const banner =
@@ -87,6 +124,7 @@ export default function Home() {
       <>
         {banner}
         <Intake
+          key={current.account}
           source={source}
           initial={saved.settings}
           onSave={(settings) => save({ settings })}
@@ -102,6 +140,7 @@ export default function Home() {
       // A new sign-in or time zone starts the screen afresh.
       key={`${accessToken}-${zone}`}
       source={source}
+      account={current.account}
       initialState={saved}
       onStateChange={(state) => save(state)}
       onEdit={() => save({ done: false })}
