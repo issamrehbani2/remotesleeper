@@ -5,6 +5,10 @@ Only say and show what works. Rehearse with a timer.
 ## 0:00 Problem (25 seconds)
 Open with: "Plan your working day around your sleep."
 
+"Some weeks I'm a night owl, some weeks I'm up before dawn. My clients decide. I still need to sleep and do good work."
+
+(Say only what is true for you.)
+
 Show a real week, or one clearly labelled as sample data.
 
 "I live in Chiang Mai. My clients are in LA, London and Sydney. Their afternoon is my middle of the night. I need the work, so I say yes, and my sleep pays for it."

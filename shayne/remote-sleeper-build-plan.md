@@ -2,7 +2,9 @@
 
 **Tagline:** Book. Rest.
 
-**Pitch:** Plan your working day around your sleep. Remote Sleeper is most useful when there is a big time gap between you and your clients, because their working day is your night. Booking is the first proof and the demo.
+**Pitch:** Plan your working day around your sleep. Remote Sleeper is for remote workers who are out of rhythm with the world around them: night owls one week, early risers the next, depending on their clients. It helps them sleep enough and work well on their own schedule. Booking is the first proof and the demo.
+
+**Sleep window rule:** the user's sleep block can sit at any hour (night owl or early bird), chosen to suit where their clients are. Keep it as steady as possible from day to day, and when it has to move, flag it. The healthy day table below is one example, counted from wake time, not from the clock.
 
 **One line:** Wherever you live and wherever your clients are, Remote Sleeper keeps your booking link in step with your sleep, so clients can book you at any hour of their day without breaking your night.
 

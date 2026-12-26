@@ -12,6 +12,9 @@ Plan your working day around your sleep: Remote Sleeper keeps your booking link 
 **The problem**
 Remote workers have clients all over the world, so calls get booked at any hour. They want to stay healthy, but they need the income, so they say yes to the 2 AM call. We spoke to [number] nomads in Chiang Mai: [number] had taken a night call in the past two weeks. "[Exact quote]"
 
+**Who it is for**
+Remote Sleeper is for remote workers who are out of rhythm with the world around them: night owls one week, early risers the next, depending on their clients. It helps them sleep enough and work well on their own schedule.
+
 **What it does**
 Remote Sleeper connects to Google Calendar and gives clients a booking link showing open times in their own time zone. Those times are chosen to protect your sleep. After a short night or a run of late calls, late slots close. For calls that do land, it plans your sleep window, meals, a nap and a coffee cutoff. Nomads move often, so when your time zone changes it recalculates open times. Clients only see open times, never why.
 
