@@ -126,6 +126,8 @@ export type AdviceAction = {
   url?: string;
   key?: string;
   event?: string;
+  /** What this choice would do, when it differs from the decision's own preview. */
+  preview?: Preview;
 };
 
 /** What the calendar draws to show the advice. */
@@ -136,6 +138,8 @@ export type Preview = {
   moves: (Move & { title: string })[];
   /** The sleep that would follow. */
   sleep: { key: string; start: number; end: number }[];
+  /** A nap that would be added. */
+  nap?: Times;
 };
 
 /** Something only the user can settle. The open one is drawn in the calendar. */

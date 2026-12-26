@@ -18,6 +18,7 @@ import {
   type Placed,
   type PlannerEvent,
   type PlanState,
+  type Preview,
   type Source,
   type Times,
 } from "../lib/sleepPlanner";
@@ -169,9 +170,14 @@ export default function WeekScreen({
     return { events: pickedNight ? [] : (decision?.preview?.fix ?? []), night: pickedNight ?? decision?.focus };
   }, [pickedNight, decision]);
 
+  // The option being pointed at, acted out in the calendar.
+  const [trying, setTrying] = useState<Preview>();
+  const [touch] = useState(() => typeof window !== "undefined" && window.matchMedia("(hover: none)").matches);
+
   function openDecision(id: string) {
     setCopied(false);
     setPickedNight(undefined);
+    setTrying(undefined);
     setOpenId(id);
   }
 
@@ -261,6 +267,7 @@ export default function WeekScreen({
   function handleAction(action: AdviceAction) {
     setCopied(false);
     setPickedNight(undefined);
+    setTrying(undefined);
     if (action.do === "open") {
       window.open(action.url, "_blank", "noopener,noreferrer");
       return;
@@ -349,9 +356,10 @@ export default function WeekScreen({
         ref={calendarRef}
         events={events}
         blocks={data.blocks}
-        preview={decision?.preview}
+        preview={trying ?? decision?.preview}
         attention={attention}
         pointed={pointed}
+        play={trying ? "hover" : touch && !pickedNight ? "touch" : undefined}
         onPick={(id) => {
           const about = advice.decisions.find((item) => item.preview?.fix.includes(id));
           if (about) openDecision(about.id);
@@ -401,6 +409,7 @@ export default function WeekScreen({
           error={error}
           copied={copied}
           onAction={handleAction}
+          onPreview={setTrying}
           onUndo={undo ? handleUndo : undefined}
           onRemove={handleRemove}
           onEdit={onEdit}
