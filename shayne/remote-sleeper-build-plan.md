@@ -2,6 +2,8 @@
 
 **Tagline:** Book. Rest.
 
+**Pitch:** Plan your working day around your sleep. Booking is the first proof and the demo. Focus time, exercise, meals, caffeine and travel are the wider plan.
+
 **One line:** Wherever you live and wherever your clients are, Remote Sleeper keeps your booking link in step with your sleep, so clients can book you at any hour of their day without breaking your night.
 
 **Track:** Longevity (Physical and Cognitive directions). One project, one main track.

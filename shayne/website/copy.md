@@ -2,7 +2,7 @@
 
 **Heading:** Remote Sleeper
 **Tagline:** Book. Rest.
-**Intro:** Clients in any time zone can book you. Your sleep stays protected.
+**Intro:** Plan your working day around your sleep. Clients in any time zone can book you without breaking your night.
 
 **Booking page**
 - Heading: Pick a time

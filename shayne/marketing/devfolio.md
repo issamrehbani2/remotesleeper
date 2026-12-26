@@ -7,7 +7,7 @@ Fill in the [brackets]. Cut anything that is not built.
 **Track:** Longevity
 
 **One line**
-Remote Sleeper keeps your booking link in step with your sleep, so clients in other time zones can book you without breaking your night.
+Plan your working day around your sleep: Remote Sleeper keeps your booking link in step with your sleep, so clients in other time zones can book you without breaking your night.
 
 **The problem**
 Remote workers have clients all over the world, so calls get booked at any hour. They want to stay healthy, but they need the income, so they say yes to the 2 AM call. We spoke to [number] nomads in Chiang Mai: [number] had taken a night call in the past two weeks. "[Exact quote]"

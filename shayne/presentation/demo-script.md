@@ -3,6 +3,8 @@
 Only say and show what works. Rehearse with a timer.
 
 ## 0:00 Problem (25 seconds)
+Open with: "Plan your working day around your sleep."
+
 Show a real week, or one clearly labelled as sample data.
 
 "I live in Chiang Mai. My clients are in LA, London and Sydney. Their afternoon is my middle of the night. I need the work, so I say yes, and my sleep pays for it."
@@ -27,7 +29,7 @@ Pause. Let the judges see them close.
 "For calls that do land, it plans tonight: when to sleep, a nap before the call and my last coffee. These are estimates from published research, not medical advice."
 
 ## 2:20 Honest finish (30 seconds)
-"This is a prototype built this weekend. We haven't proved it improves sleep, or that clients still book when late slots close. Next is a pilot with Chiang Mai coworking spaces. Remote Sleeper. Book. Rest."
+"This is a prototype built this weekend. We haven't proved it improves sleep, or that clients still book when late slots close. Next is a pilot with Chiang Mai coworking spaces. Booking is the first step to planning your whole working day around your sleep. Remote Sleeper. Book. Rest."
 
 ## 2:50 Spare (10 seconds)
 
