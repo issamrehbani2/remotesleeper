@@ -76,6 +76,24 @@
 
 ---
 
+**G. Meeting outcomes**
+- After each call, a 3 question check, under 15 seconds:
+  1. Was it productive? (1 to 5)
+  2. What came of it? (new client, sale, follow-up, nothing yet)
+  3. Money from it, if any? (amount and currency, can be skipped or added later)
+- Store each answer with the call time, the client time zone and the sleep before it.
+- Show simple totals: calls, clients closed and money, split by late or daytime calls and short or full nights. With few calls, show counts only and claim no cause.
+- Keep the answers on the device. Clients never see them.
+
+**H. Notes and recording (after the weekend)**
+- Use an existing note taker (Google Meet notes, Granola, Fireflies, Otter) before building one.
+- Tell everyone on the call and get their agreement before recording. Some places require consent from all parties.
+- Recordings and notes go to a third party service, so say so in the privacy note.
+
+**Weekend priority:** G only after the bad night demo works. H is a plan, not a feature.
+
+---
+
 ## 2b. The healthy day the app plans toward
 
 The order matters: sleep and exercise go in first, then meals and caffeine, then work and calls fill the gaps. For a nomad the whole day shifts so client calls land in the free slots.
