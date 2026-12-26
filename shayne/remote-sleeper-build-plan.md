@@ -68,6 +68,14 @@
 
 ---
 
+**F. Travel (nomads move often)**
+- Keep the sleep block in the local time of wherever the user will be on that date, not their home time zone.
+- Minimum for the weekend: a "Where are you?" time zone setting, filled from the device, that recalculates open slots when changed.
+- When the time zone changes, flag calls already booked that now fall inside the sleep block, so the user can ask the client to move them. Never move or cancel a call automatically.
+- Later, not this weekend: a "travelling" block for travel days, a future location by date, reading flights from the calendar, and easing the sleep block toward the new time zone over several days.
+
+---
+
 ## 2b. The healthy day the app plans toward
 
 The order matters: sleep and exercise go in first, then meals and caffeine, then work and calls fill the gaps. For a nomad the whole day shifts so client calls land in the free slots.
