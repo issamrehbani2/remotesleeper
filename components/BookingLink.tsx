@@ -44,8 +44,8 @@ function writeHost(host: Host) {
 export const hasBookingLink = () => Boolean(readHost()?.id);
 
 const linkStyle =
-  "min-h-9 text-sm font-medium text-[#0b57d0] hover:underline focus-visible:outline-2 focus-visible:outline-[#0b57d0]";
-const inputStyle = "mt-1 block min-h-10 w-full rounded-lg border border-[#747775] px-3 text-sm";
+  "min-h-9 text-sm font-medium text-[#a8c7fa] hover:underline focus-visible:outline-2 focus-visible:outline-[#a8c7fa]";
+const inputStyle = "mt-1 block min-h-10 w-full rounded-lg border border-[#7f8fae] bg-transparent px-3 text-sm";
 
 type BookingLinkProps = {
   /** Free start times, recalculated each time the calendar is read. */
@@ -123,7 +123,7 @@ export default function BookingLink({ slots, busy }: BookingLinkProps) {
   }
 
   return (
-    <section aria-label="Booking link" className="border-t border-[#dde3ea] pt-3">
+    <section aria-label="Booking link" className="border-t border-white/15 pt-3">
       {asking ? (
         <form onSubmit={handleSubmit} className="flex flex-col gap-3 text-sm">
           <p className="leading-5">
@@ -141,7 +141,7 @@ export default function BookingLink({ slots, busy }: BookingLinkProps) {
           <button
             type="submit"
             disabled={busy}
-            className="min-h-10 rounded-full bg-[#0b57d0] px-4 font-medium text-white hover:bg-[#0e4eb5] disabled:opacity-50"
+            className="min-h-10 rounded-full bg-[#a8c7fa] px-4 font-medium text-[#062e6f] hover:bg-[#c2d7fc] disabled:opacity-50"
           >
             Save and copy link
           </button>
@@ -160,7 +160,7 @@ export default function BookingLink({ slots, busy }: BookingLinkProps) {
               if (host?.id) void copy(host);
               else setAsking(true);
             }}
-            className="block min-h-10 w-full rounded-full border border-[#747775] px-4 py-2 text-sm font-medium text-[#0b57d0] hover:bg-[#f0f4f9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0b57d0] disabled:opacity-50"
+            className="block min-h-10 w-full rounded-full border border-[#7f8fae] px-4 py-2 text-sm font-medium text-[#a8c7fa] hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a8c7fa] disabled:opacity-50"
           >
             Copy booking link
           </button>
@@ -171,11 +171,11 @@ export default function BookingLink({ slots, busy }: BookingLinkProps) {
           )}
         </>
       )}
-      <p role="status" className="mt-1 text-sm leading-5 text-[#444746]">
+      <p role="status" className="mt-1 text-sm leading-5 text-[#a9b5ca]">
         {message}
       </p>
       {problem && (
-        <p role="alert" className="mt-1 text-sm leading-5 text-[#b3261e]">
+        <p role="alert" className="mt-1 text-sm leading-5 text-[#f2b8b5]">
           Your booking link couldn&apos;t be updated. We&apos;ll keep trying.
         </p>
       )}

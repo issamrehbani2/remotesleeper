@@ -1,55 +1,34 @@
 "use client";
 
 import {
-  dayLabel,
   hoursLabel,
   summarize,
   timeLabel,
-  wallTime,
-  clockLabel,
   type Advice,
   type AdviceAction,
+  type Block,
+  type Decision,
+  type Night,
   type PlannerEvent,
+  type Times,
 } from "../lib/sleepPlanner";
-
-const HOUR = 3_600_000;
-
-// The panel shows 9pm to 1:30pm the next day, wider if a night needs it.
-function axisFor(advice: Advice, zone: string) {
-  let from = 21;
-  let to = 37.5;
-  for (const night of advice.nights) {
-    const midnight = wallTime(night.key, 0, zone);
-    from = Math.min(from, Math.floor((night.start - midnight) / HOUR));
-    to = Math.max(to, Math.ceil((night.end - midnight) / HOUR) + 1);
-  }
-  return { from, to };
-}
-
-function Lantern({ left, lit, label }: { left: number; lit: boolean; label: string }) {
-  return (
-    <svg
-      viewBox="0 0 18 28"
-      role="img"
-      aria-label={label}
-      className="night-lantern absolute top-2 -ml-2 h-7 w-4"
-      style={{
-        left: `${left}%`,
-        opacity: lit ? 1 : 0.7,
-        filter: lit ? "drop-shadow(0 0 6px rgba(240,169,79,.75))" : undefined,
-      }}
-    >
-      <title>{label}</title>
-      <path d="M4 6 Q9 1 14 6 L16 20 Q9 24 2 20 Z" fill="#f0a94f" />
-      <path d="M7 7 Q9 5 11 7 L12 18 Q9 20 6 18 Z" fill="#ffe2a8" />
-      <path d="M4 23 Q9 26 14 23" fill="none" stroke="#f0a94f" strokeWidth="1.5" />
-    </svg>
-  );
-}
+import WeekStrip, { STATES } from "./WeekStrip";
 
 type SleepPanelProps = {
   advice: Advice;
+  /** The decision that is open, and drawn in the calendar. */
+  openId?: string;
+  onOpen: (id: string) => void;
+  /** The night the panel is pointing at. */
+  focus?: string;
+  /** Only the events in the way of sleep. */
   events: PlannerEvent[];
+  blocks: Block[];
+  now: number;
+  bedtime: number | null;
+  onNight: (night: Night) => void;
+  onEditItem: (item: { event: PlannerEvent } | { block: Block }) => void;
+  onMoveBlock: (block: Block, times: Times) => Promise<string | null>;
   zone: string;
   sample: boolean;
   busy: boolean;
@@ -66,11 +45,20 @@ type SleepPanelProps = {
 };
 
 const linkStyle =
-  "min-h-9 text-sm font-medium text-[#0b57d0] hover:underline focus-visible:outline-2 focus-visible:outline-[#0b57d0] disabled:opacity-50";
+  "min-h-9 text-sm font-medium text-[#a8c7fa] hover:underline focus-visible:outline-2 focus-visible:outline-[#a8c7fa] disabled:opacity-50";
 
 export default function SleepPanel({
   advice,
+  openId,
+  onOpen,
+  focus,
   events,
+  blocks,
+  now,
+  bedtime,
+  onNight,
+  onEditItem,
+  onMoveBlock,
   zone,
   sample,
   busy,
@@ -84,20 +72,46 @@ export default function SleepPanel({
   onReset,
   booking,
 }: SleepPanelProps) {
-  const { from, to } = axisFor(advice, zone);
-  const position = (hour: number) => ((hour - from) / (to - from)) * 100;
-  const { average, short } = summarize(advice.nights);
+  const { average } = summarize(advice.nights);
+  const { status, decisions, around, nights } = advice;
+  const [tonight] = nights;
+  const planned = nights.some((night) => night.state === "protected");
+
+  const openDecision = (decision: Decision) => (
+    <div className="px-4 py-3">
+      <h3 className="text-base font-medium leading-6">{decision.title}</h3>
+      <p className="mt-1 text-sm leading-5">{decision.detail}</p>
+      <p className="mt-1 text-sm leading-5 text-[#a9b5ca]">{decision.body}</p>
+      {decision.actions.map((action) => (
+        <button
+          key={`${action.do}-${action.label}`}
+          type="button"
+          disabled={busy}
+          onClick={() => onAction(action)}
+          className={`mt-2 block min-h-10 w-full rounded-full px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#a8c7fa] disabled:opacity-50 ${
+            action.primary
+              ? "bg-[#a8c7fa] text-[#062e6f] hover:bg-[#c2d7fc]"
+              : action.quiet
+                ? "text-[#a8c7fa] hover:bg-white/10"
+                : "border border-[#7f8fae] text-[#a8c7fa] hover:bg-white/10"
+          }`}
+        >
+          {action.do === "copy" && copied ? "Copied" : action.label}
+        </button>
+      ))}
+    </div>
+  );
 
   return (
     <aside
       aria-label="Your sleep plan"
-      className="mx-2 mb-3 flex shrink-0 flex-col gap-4 rounded-3xl bg-white p-4 md:mx-3 md:w-[320px] md:overflow-y-auto"
+      className="mx-2 mb-3 flex shrink-0 flex-col gap-4 rounded-3xl bg-[#0d1830] p-4 text-[#eef2fa] [color-scheme:dark] md:mx-3 md:w-[320px] md:overflow-y-auto"
     >
       <header className="flex items-center justify-between">
         <p className="text-base font-medium">Sleep plan</p>
         {sample && (
           <p className="flex items-center gap-3">
-            <span className="rounded-md bg-[#fef7e0] px-2 py-0.5 text-xs font-medium text-[#8a4b08]">
+            <span className="rounded-md bg-[#3d3014] px-2 py-0.5 text-xs font-medium text-[#f7d58d]">
               Sample data
             </span>
             <button type="button" onClick={onReset} className={linkStyle}>
@@ -108,93 +122,60 @@ export default function SleepPanel({
       </header>
 
       <div aria-live="polite">
-        <h1 className="text-balance text-[22px] leading-7">{advice.title}</h1>
-        <p className="mt-1 text-sm leading-5 text-[#444746]">{advice.detail}</p>
+        <h1 className="flex items-start gap-2 text-balance text-[22px] leading-7">
+          <span
+            aria-hidden="true"
+            className={`mt-2 h-3 w-3 shrink-0 rounded-full ${status.safe ? "bg-[#7fd1a5]" : "bg-[#e08a78]"}`}
+          />
+          {status.title}
+        </h1>
+        <p className="mt-1 text-sm leading-5 text-[#a9b5ca]">{status.detail}</p>
       </div>
 
-      <section aria-label="Your nights" className="rounded-2xl bg-[#0d1830] px-3 py-2 text-[#eef2fa]">
-        <div aria-hidden="true" className="relative ml-10 h-5 text-[10px] leading-5 text-[#a9b5ca]">
-          {[24, 27, 30, 33, 36].map((hour) => (
-            <span key={hour} className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: `${position(hour)}%` }}>
-              {clockLabel(hour * 60)}
+      {tonight && (
+        <section aria-label="Tonight" className="rounded-2xl bg-[#1a2947] px-4 py-3">
+          <p className="flex justify-between gap-2 text-xs text-[#a9b5ca]">
+            <span>Tonight</span>
+            <span>{STATES[tonight.state]}</span>
+          </p>
+          <p className="mt-1 flex items-baseline justify-between gap-2">
+            <span className="text-lg">
+              {timeLabel(tonight.start, zone)} to {timeLabel(tonight.end, zone)}
             </span>
-          ))}
-        </div>
-        {advice.nights.map((night) => {
-          const midnight = wallTime(night.key, 0, zone);
-          const hourOf = (ms: number) => (ms - midnight) / HOUR;
-          const meetings = events.filter(
-            (event) => event.status === "fixed" && hourOf(event.end) > from && hourOf(event.start) < to && hourOf(event.start) >= 21,
-          );
-          const spoken = `Sleep ${timeLabel(night.start, zone)} to ${timeLabel(night.end, zone)}, ${hoursLabel(night.hours)} hours`;
-          return (
-            <div
-              key={night.key}
-              className={`grid h-11 grid-cols-[40px_1fr] items-center border-t border-white/10 ${night.key === advice.focus ? "bg-white/5" : ""}`}
-            >
-              <b className="text-xs font-medium text-[#a9b5ca]">{dayLabel(midnight + 12 * HOUR, zone, "short")}</b>
-              <div className="relative h-full overflow-hidden">
-                <div
-                  role="img"
-                  aria-label={spoken}
-                  title={spoken}
-                  className="night-bar absolute top-3 h-5 overflow-hidden whitespace-nowrap rounded-full text-center text-xs font-semibold leading-5"
-                  style={{
-                    left: `${position(hourOf(night.start))}%`,
-                    width: `${(night.hours / (to - from)) * 100}%`,
-                    backgroundColor: night.short ? "#e08a78" : "#5f86c9",
-                    color: night.short ? "#2a0f0a" : "#fff",
-                  }}
+            <span className="text-sm">{hoursLabel(tonight.hours)} hours</span>
+          </p>
+        </section>
+      )}
+
+      <section aria-live="polite" aria-label="Your decisions">
+        <h2 className="text-sm font-medium">
+          {decisions.length ? `Needs your decision (${decisions.length})` : "Nothing to decide right now"}
+        </h2>
+        {!decisions.length && (
+          <p className="mt-1 text-sm leading-5 text-[#a9b5ca]">Open Remote Sleeper to check for new clashes.</p>
+        )}
+        <ul className="mt-2 flex flex-col gap-2">
+          {decisions.map((decision) => (
+            <li key={decision.id} className="rounded-2xl bg-[#1a2947]">
+              {decision.id === openId ? (
+                openDecision(decision)
+              ) : (
+                <button
+                  type="button"
+                  aria-expanded={false}
+                  onClick={() => onOpen(decision.id)}
+                  className="flex min-h-11 w-full items-center justify-between gap-2 rounded-2xl px-4 py-2 text-left text-sm hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-[#a8c7fa]"
                 >
-                  {hoursLabel(night.hours)} h
-                </div>
-                {meetings.map((event) => (
-                  <Lantern
-                    key={event.id}
-                    left={position(hourOf((event.start + event.end) / 2))}
-                    lit={hourOf(event.start) < 29}
-                    label={`${event.title}, ${timeLabel(event.start, zone)} to ${timeLabel(event.end, zone)}`}
-                  />
-                ))}
-              </div>
-            </div>
-          );
-        })}
-      </section>
-
-      <dl className="grid grid-cols-2 gap-2">
-        <div className="flex flex-col-reverse rounded-xl bg-[#f0f4f9] px-3 py-2">
-          <dt className="text-xs text-[#444746]">average time for sleep</dt>
-          <dd className="text-2xl">{hoursLabel(average)} h</dd>
-        </div>
-        <div className="flex flex-col-reverse rounded-xl bg-[#f0f4f9] px-3 py-2">
-          <dt className="text-xs text-[#444746]">nights under 7 hours</dt>
-          <dd className="text-2xl">{short}</dd>
-        </div>
-      </dl>
-
-      <section aria-live="polite">
-        <p className="text-sm leading-6">{advice.body}</p>
-        {advice.actions.map((action) => (
-          <button
-            key={`${action.do}-${action.label}`}
-            type="button"
-            disabled={busy}
-            onClick={() => onAction(action)}
-            className={`mt-2 block min-h-10 w-full rounded-full px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0b57d0] disabled:opacity-50 ${
-              action.primary
-                ? "bg-[#0b57d0] text-white hover:bg-[#0e4eb5]"
-                : action.quiet
-                  ? "text-[#0b57d0] hover:bg-[#f0f4f9]"
-                  : "border border-[#747775] text-[#0b57d0] hover:bg-[#f0f4f9]"
-            }`}
-          >
-            {action.do === "copy" && copied ? "Copied" : action.label}
-          </button>
-        ))}
-        {busy && <p role="status" className="mt-2 text-sm text-[#444746]">Saving…</p>}
+                  {decision.title}
+                  <span aria-hidden="true">›</span>
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+        {busy && <p role="status" className="mt-2 text-sm text-[#a9b5ca]">Saving…</p>}
         {notice && (
-          <p role="status" className="mt-2 text-sm text-[#444746]">
+          <p role="status" className="mt-2 text-sm text-[#a9b5ca]">
             {notice}{" "}
             {onUndo && (
               <button type="button" onClick={onUndo} disabled={busy} className={linkStyle}>
@@ -204,15 +185,50 @@ export default function SleepPanel({
           </p>
         )}
         {error && (
-          <p role="alert" className="mt-2 text-sm text-[#b3261e]">
+          <p role="alert" className="mt-2 text-sm text-[#f2b8b5]">
             {error}
           </p>
         )}
       </section>
 
+      <section aria-label="Your week">
+        <h2 className="flex items-baseline justify-between gap-2 text-sm font-medium">
+          {planned ? "Your week" : "Your week now"}
+          <span className="text-xs font-normal text-[#a9b5ca]">{hoursLabel(average)} hours a night on average</span>
+        </h2>
+        <WeekStrip
+          nights={nights}
+          events={events}
+          blocks={blocks}
+          zone={zone}
+          now={now}
+          busy={busy}
+          focus={focus}
+          bedtime={bedtime}
+          onNight={onNight}
+          onEdit={onEditItem}
+          onMoveBlock={onMoveBlock}
+        />
+        {planned && <p className="mt-1 text-xs leading-5 text-[#a9b5ca]">Drag a bar to change your sleep.</p>}
+      </section>
+
+      {around.length > 0 && (
+        <section aria-label="Around your sleep">
+          <h2 className="text-sm font-medium">Around your sleep</h2>
+          <ul className="mt-1 text-sm text-[#a9b5ca]">
+            {around.map((item) => (
+              <li key={item.id} className="flex justify-between gap-2 py-1">
+                <span>{item.label}</span>
+                <span className="shrink-0">{item.time}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {booking}
 
-      <footer className="mt-auto border-t border-[#dde3ea] pt-2 text-xs leading-5 text-[#5e6266]">
+      <footer className="mt-auto border-t border-white/15 pt-2 text-xs leading-5 text-[#a9b5ca]">
         {!sample && (
           <p className="flex flex-wrap gap-x-4">
             <button type="button" onClick={onEdit} disabled={busy} className={linkStyle}>
@@ -223,8 +239,7 @@ export default function SleepPanel({
             </button>
           </p>
         )}
-        {sample && <p>A made-up week for Maya, not your calendar.</p>}
-        <p>Hours are time protected for sleep, not measured sleep. General suggestions, not medical advice.</p>
+        <p>Planned time for sleep, not measured sleep. Not medical advice.</p>
         <p>
           <a
             className="underline"

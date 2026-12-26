@@ -78,6 +78,8 @@ export function toEvent(item: GoogleEvent): PlannerEvent | null {
     others,
     // Only events nobody else is invited to can be moved, so no one gets an email.
     canMove: others.length === 0 && item.organizer?.self === true && !item.locked,
+    // Google manages events it made from Gmail, so those stay read-only.
+    canEdit: item.organizer?.self === true && !item.locked && item.eventType !== "fromGmail",
     private: item.visibility === "private" || item.visibility === "confidential",
     link: item.htmlLink ?? null,
   };
@@ -243,6 +245,23 @@ export function googleSource(accessToken: string, zone: string, onSignedOut: () 
         end: { dateTime: new Date(end).toISOString(), timeZone: zone },
       });
       await request(`/${encodeURIComponent(eventId)}?sendUpdates=none`, { method: "PATCH", body });
+    },
+
+    async saveEvent({ id, title, times, notify }) {
+      const body = JSON.stringify({
+        ...(title !== undefined && { summary: title }),
+        ...(times && {
+          start: { dateTime: new Date(times.start).toISOString(), timeZone: zone },
+          end: { dateTime: new Date(times.end).toISOString(), timeZone: zone },
+        }),
+      });
+      const query = `?sendUpdates=${notify ? "all" : "none"}`;
+      if (id) await request(`/${encodeURIComponent(id)}${query}`, { method: "PATCH", body });
+      else await request(query, { method: "POST", body });
+    },
+
+    async deleteEvent(id, notify) {
+      await request(`/${encodeURIComponent(id)}?sendUpdates=${notify ? "all" : "none"}`, { method: "DELETE" });
     },
 
     async remove() {

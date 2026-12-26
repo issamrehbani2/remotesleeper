@@ -91,7 +91,7 @@ export default function Home() {
           initial={saved.settings}
           onSave={(settings) => save({ settings })}
           // New answers mean a new suggestion, so the old window is cleared.
-          onDone={(settings) => save({ settings, window: null, done: true })}
+          onDone={(settings) => save({ settings, window: null, placed: {}, done: true })}
         />
       </>
     );

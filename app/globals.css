@@ -153,28 +153,50 @@ body {
 .sleep-calendar .fc .fc-col-header th.fc-timegrid-axis::after {
   content: var(--zone);
   display: block;
-  padding: 0 4px 4px;
+  padding: 0 8px 4px 0;
   color: #444746;
   font-size: 10px;
+  font-weight: 400;
+  text-align: right;
+  white-space: nowrap;
 }
 
+/* Four rows to an hour, with a line only on the hour. */
 .sleep-calendar .fc .fc-timegrid-slot {
-  height: 28px;
+  height: 7px;
+  font-size: 0;
+  line-height: 0;
 }
 
-/* Hour labels sit on their line. */
+.sleep-calendar .fc .fc-timegrid-slot-minor {
+  border-top-style: none;
+}
+
+/* The label hangs out of its row, so hour rows aren't taller than the rest. */
+.sleep-calendar .fc .fc-timegrid-slot-label-frame {
+  height: 0;
+}
+
+/* Hour labels sit on their line. FullCalendar sizes the column from the label's
+   own width, so the label must not stretch to fill the column. */
 .sleep-calendar .fc .fc-timegrid-slot-label {
   vertical-align: top;
   border-top-color: transparent;
 }
 
 .sleep-calendar .fc .fc-timegrid-slot-label-cushion {
-  display: block;
+  display: inline-block;
   position: relative;
   top: -0.75em;
+  /* Leaves room for a long zone name, such as GMT+5:30. */
+  min-width: 52px;
   padding: 0 8px;
+  text-align: right;
+  vertical-align: top;
+  white-space: nowrap;
   color: #444746;
   font-size: 10px;
+  line-height: 1.5;
 }
 
 .sleep-calendar .fc .fc-timegrid-slots tr:first-child .fc-timegrid-slot-label-cushion {
@@ -204,16 +226,29 @@ body {
 }
 
 .sleep-calendar .gc-event-title {
+  flex-shrink: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   font-weight: 500;
 }
 
+/* When there's no room for both, the time gives way before the title. */
+.sleep-calendar .gc-event-line .gc-event-title {
+  flex-shrink: 1;
+}
+
+.sleep-calendar .gc-event-title + span {
+  flex-shrink: 9999;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .sleep-calendar .gc-event-line {
   flex-direction: row;
   align-items: center;
-  gap: 4px;
-  padding-block: 0;
+  gap: 2px;
+  padding: 0 4px;
   font-size: 11px;
   line-height: 1;
 }
@@ -236,6 +271,68 @@ body {
   text-align: center;
 }
 
+/* Suggested changes: what's in the way, where it would go, and the sleep after. */
+/* Outlines, as a border would take room from short events and the arrow. */
+.sleep-calendar .fc .gc-fix {
+  border-width: 0;
+  outline: 2px solid #c5221f;
+  outline-offset: -2px;
+}
+
+/* What the panel isn't pointing at steps back, until you move onto the calendar. */
+.sleep-calendar .fc .fc-event {
+  transition: opacity 0.25s;
+}
+
+.sleep-calendar .fc:not(:hover):not(:focus-within) .gc-dim {
+  opacity: 0.3;
+}
+
+.sleep-calendar .fc .gc-ghost {
+  border-width: 0;
+  outline: 2px dashed #039be5;
+  outline-offset: -2px;
+}
+
+.sleep-calendar .fc .gc-ghost-bg {
+  border: 2px dashed #7986cb;
+  border-radius: 8px;
+  background: #e8eaf6;
+  opacity: 1;
+}
+
+.sleep-calendar .gc-ghost-sleep {
+  overflow: hidden;
+  padding: 2px 6px;
+  color: #3f51b5;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.15;
+}
+
+.sleep-calendar .gc-move-arrow {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  border-left: 2px solid #c5221f;
+  pointer-events: none;
+}
+
+.sleep-calendar .gc-move-arrow::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: -6px;
+  border: 5px solid transparent;
+  border-top: 7px solid #c5221f;
+  border-bottom: 0;
+}
+
+/* The morning after, in day view. */
+.sleep-calendar .fc .gc-next-day {
+  background: #f8fafd;
+}
+
 /* A red dot and line for the current time. */
 .sleep-calendar .fc .fc-timegrid-now-indicator-line {
   border-width: 2px 0 0;
@@ -256,8 +353,7 @@ body {
   display: none;
 }
 
-.night-bar,
-.night-lantern {
+.night-bar {
   transition:
     left 0.9s ease,
     width 0.9s ease,
@@ -265,8 +361,7 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .night-bar,
-  .night-lantern {
+  .night-bar {
     transition: none;
   }
 }
