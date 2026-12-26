@@ -331,6 +331,8 @@ async function sendCalendarEventRequest(
 export default function useGoogleCalendar() {
   const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
   const tokenClientRef = useRef<GoogleTokenClient | null>(null);
+  const handoffReadRef = useRef(false);
+  const handoffTokenRef = useRef(false);
   const rangeControllerRef = useRef<AbortController | null>(null);
   const eventsLoadedRef = useRef(false);
   const meetingSignatureRef = useRef<string | null>(null);
@@ -349,6 +351,43 @@ export default function useGoogleCalendar() {
       ? ""
       : "Google sign-in is not configured. Set NEXT_PUBLIC_GOOGLE_CLIENT_ID and restart the app.",
   );
+
+  useEffect(() => {
+    if (handoffReadRef.current) {
+      return;
+    }
+    handoffReadRef.current = true;
+
+    const storedToken = window.sessionStorage.getItem("rs-token");
+    window.sessionStorage.removeItem("rs-token");
+
+    let handoff: unknown;
+    try {
+      handoff = storedToken ? JSON.parse(storedToken) : null;
+    } catch (error: unknown) {
+      if (!(error instanceof SyntaxError)) {
+        throw error;
+      }
+    }
+
+    if (
+      isRecord(handoff) &&
+      typeof handoff.access_token === "string" &&
+      handoff.access_token.length > 0 &&
+      typeof handoff.expires_at === "number" &&
+      Number.isFinite(handoff.expires_at) &&
+      handoff.expires_at > Date.now()
+    ) {
+      handoffTokenRef.current = true;
+      setCanEditCalendar(true);
+      setAccessToken(handoff.access_token);
+      setStatus("loading-events");
+      setMessage("Loading your calendar…");
+      return;
+    }
+
+    window.location.replace("/");
+  }, []);
 
   useEffect(() => {
     if (!clientId) {
@@ -412,8 +451,10 @@ export default function useGoogleCalendar() {
         },
       });
       setGoogleReady(true);
-      setStatus("ready");
-      setMessage("");
+      if (!handoffTokenRef.current) {
+        setStatus("ready");
+        setMessage("");
+      }
     };
 
     const handleError = () => {
