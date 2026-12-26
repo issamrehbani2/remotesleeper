@@ -16,7 +16,7 @@ Remote workers have clients all over the world, so calls get booked at any hour.
 Remote Sleeper connects to Google Calendar and gives clients a booking link showing open times in their own time zone. Those times are chosen to protect your sleep. After a short night or a run of late calls, late slots close. For calls that do land, it plans your sleep window, meals, a nap and a coffee cutoff. Clients only see open times, never why.
 
 **What's different**
-Booking links usually follow fixed working hours. Ours tightens after a bad night.
+Booking links and sleep-aware schedulers tend to assume a regular pattern. Remote workers get irregular calls from random time zones, so our open times change after a short night or a run of late calls.
 
 **Privacy**
 Your sleep data stays on your device. The public link receives only open time slots.
