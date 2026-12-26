@@ -1,15 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { TonightSuggestion } from "./suggestions";
 
 const GOOGLE_SCRIPT_ID = "google-identity-services";
 const CALENDAR_SCOPE =
-  "https://www.googleapis.com/auth/calendar.events.readonly";
+  "https://www.googleapis.com/auth/calendar.events";
 const CALENDAR_API =
   "https://www.googleapis.com/calendar/v3/calendars/primary/events";
 
 type GoogleTokenResponse = {
   access_token?: string;
+  scope?: string;
   error?: string;
 };
 
@@ -18,7 +20,7 @@ type GoogleTokenClientError = {
 };
 
 type GoogleTokenClient = {
-  requestAccessToken: () => void;
+  requestAccessToken: (overrideConfig?: { prompt?: string }) => void;
 };
 
 type GoogleTokenClientConfig = {
@@ -53,6 +55,9 @@ type CalendarEventResponse = {
   summary?: string;
   start?: CalendarDate;
   end?: CalendarDate;
+  extendedProperties?: {
+    private?: Record<string, string>;
+  };
 };
 
 type CalendarResponse = {
@@ -62,11 +67,15 @@ type CalendarResponse = {
 
 export type CalendarEvent = {
   id: string;
+  googleId?: string;
   title: string;
   start: string;
   end: string;
   allDay: boolean;
   sortTime: number;
+  remoteSleeper?: boolean;
+  nightDate?: string;
+  privateProperties?: Record<string, string>;
 };
 
 export type CalendarPageStatus =
@@ -84,9 +93,115 @@ function localDateFromCalendarDate(value: string) {
   return new Date(year, month - 1, day);
 }
 
+function localDateKey(date: Date) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function getEventNightDate(event: CalendarEvent) {
+  if (event.nightDate) {
+    return event.nightDate;
+  }
+
+  const start = event.allDay
+    ? localDateFromCalendarDate(event.start)
+    : new Date(event.start);
+  if (Number.isNaN(start.getTime())) {
+    return null;
+  }
+
+  if (!event.allDay && start.getHours() < 12) {
+    start.setDate(start.getDate() - 1);
+  }
+  return localDateKey(start);
+}
+
+function getTonightEventRange() {
+  const rangeStart = new Date();
+  rangeStart.setHours(0, 0, 0, 0);
+  rangeStart.setDate(rangeStart.getDate() - 1);
+  const rangeEnd = new Date(rangeStart);
+  rangeEnd.setDate(rangeEnd.getDate() + 4);
+  return { rangeStart, rangeEnd };
+}
+
+function isMatchingSuggestion(
+  event: CalendarEvent,
+  suggestion: TonightSuggestion,
+) {
+  const eventType = event.privateProperties?.suggestionType;
+  const isLegacySleep =
+    suggestion.id === "sleep" && event.title === "Sleep" && !eventType;
+
+  return (
+    event.remoteSleeper === true &&
+    (eventType === suggestion.id || isLegacySleep) &&
+    getEventNightDate(event) === suggestion.nightDate
+  );
+}
+
+class CalendarApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "CalendarApiError";
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function getGoogleErrorMessage(value: unknown) {
+  if (!isRecord(value) || !("error" in value)) {
+    return undefined;
+  }
+
+  const error = value.error;
+  if (typeof error === "string") {
+    return error;
+  }
+  return isRecord(error) && typeof error.message === "string"
+    ? error.message
+    : undefined;
+}
+
+async function getCalendarRequestError(
+  response: Response,
+  action: string,
+) {
+  const responseText = await response.text();
+  let googleMessage: string | undefined;
+  if (responseText) {
+    try {
+      googleMessage = getGoogleErrorMessage(JSON.parse(responseText));
+    } catch (error: unknown) {
+      if (!(error instanceof SyntaxError)) {
+        throw error;
+      }
+    }
+  }
+
+  return new CalendarApiError(
+    googleMessage ?? `Could not ${action} (HTTP ${response.status}).`,
+    response.status,
+  );
+}
+
 function toDisplayEvent(event: CalendarEventResponse): CalendarEvent {
   const start = event.start;
   const end = event.end;
+  const privateProperties = event.extendedProperties?.private;
+  const managedEventDetails = {
+    googleId: event.id,
+    remoteSleeper: privateProperties?.remoteSleeper === "true",
+    nightDate: privateProperties?.nightDate,
+    privateProperties,
+  };
 
   if (start?.dateTime && end?.dateTime) {
     const sortTime = new Date(start.dateTime).getTime();
@@ -101,6 +216,7 @@ function toDisplayEvent(event: CalendarEventResponse): CalendarEvent {
       end: end.dateTime,
       allDay: false,
       sortTime,
+      ...managedEventDetails,
     };
   }
 
@@ -112,6 +228,7 @@ function toDisplayEvent(event: CalendarEventResponse): CalendarEvent {
       end: end.date,
       allDay: true,
       sortTime: localDateFromCalendarDate(start.date).getTime(),
+      ...managedEventDetails,
     };
   }
 
@@ -120,22 +237,30 @@ function toDisplayEvent(event: CalendarEventResponse): CalendarEvent {
 
 async function fetchCalendarRange(
   accessToken: string,
-  rangeStart: Date,
-  rangeEnd: Date,
+  rangeStart: Date | undefined,
+  rangeEnd: Date | undefined,
   signal: AbortSignal,
+  managedSleepOnly = false,
 ): Promise<CalendarEvent[]> {
   const events: CalendarEventResponse[] = [];
   let pageToken: string | undefined;
 
   do {
     const params = new URLSearchParams({
-      timeMin: rangeStart.toISOString(),
-      timeMax: rangeEnd.toISOString(),
       singleEvents: "true",
       orderBy: "startTime",
       maxResults: "2500",
     });
 
+    if (rangeStart) {
+      params.set("timeMin", rangeStart.toISOString());
+    }
+    if (rangeEnd) {
+      params.set("timeMax", rangeEnd.toISOString());
+    }
+    if (managedSleepOnly) {
+      params.set("privateExtendedProperty", "remoteSleeper=true");
+    }
     if (pageToken) {
       params.set("pageToken", pageToken);
     }
@@ -146,19 +271,7 @@ async function fetchCalendarRange(
     });
 
     if (!response.ok) {
-      if (response.status === 401) {
-        throw new Error(
-          "Your Google access expired. Choose Continue with Google to try again.",
-        );
-      }
-      if (response.status === 403) {
-        throw new Error(
-          "Google did not allow calendar access. Check your Google Calendar API setup and try again.",
-        );
-      }
-      throw new Error(
-        `Could not load calendar events (HTTP ${response.status}). Please try again.`,
-      );
+      throw await getCalendarRequestError(response, "load calendar events");
     }
 
     const page: CalendarResponse = await response.json();
@@ -169,28 +282,65 @@ async function fetchCalendarRange(
   return events.map(toDisplayEvent).sort((a, b) => a.sortTime - b.sortTime);
 }
 
-function eventOverlapsRange(
-  event: CalendarEvent,
-  rangeStart: Date,
-  rangeEnd: Date,
+async function sendCalendarEventRequest(
+  accessToken: string,
+  method: "POST" | "PATCH",
+  eventId?: string,
+  body?: Record<string, unknown>,
 ) {
-  const eventStart = event.allDay
-    ? localDateFromCalendarDate(event.start)
-    : new Date(event.start);
-  const eventEnd = event.allDay
-    ? localDateFromCalendarDate(event.end)
-    : new Date(event.end);
+  const response = await fetch(
+    eventId
+      ? `${CALENDAR_API}/${encodeURIComponent(eventId)}`
+      : CALENDAR_API,
+    {
+      method,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        ...(body ? { "Content-Type": "application/json" } : {}),
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    },
+  );
 
-  return eventStart < rangeEnd && eventEnd > rangeStart;
+  if (!response.ok) {
+    const action =
+      method === "POST"
+        ? "add a calendar suggestion"
+        : "update a calendar suggestion";
+    throw await getCalendarRequestError(response, action);
+  }
+
+  let savedEvent: unknown;
+  try {
+    savedEvent = await response.json();
+  } catch (error: unknown) {
+    if (!(error instanceof SyntaxError)) {
+      throw error;
+    }
+    throw new Error(
+      "Google Calendar accepted the request but returned no event confirmation.",
+    );
+  }
+  if (!isRecord(savedEvent) || typeof savedEvent.id !== "string") {
+    throw new Error(
+      "Google Calendar accepted the request but did not confirm the saved event.",
+    );
+  }
 }
 
 export default function useGoogleCalendar() {
   const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
   const tokenClientRef = useRef<GoogleTokenClient | null>(null);
   const rangeControllerRef = useRef<AbortController | null>(null);
+  const eventsLoadedRef = useRef(false);
+  const meetingSignatureRef = useRef<string | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [googleReady, setGoogleReady] = useState(false);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
+  const [eventsLoaded, setEventsLoaded] = useState(false);
+  const [canEditCalendar, setCanEditCalendar] = useState(false);
+  const [needsSignIn, setNeedsSignIn] = useState(false);
+  const [planUpdatedAt, setPlanUpdatedAt] = useState<number | null>(null);
   const [status, setStatus] = useState<CalendarPageStatus>(
     clientId ? "loading-script" : "error",
   );
@@ -225,7 +375,6 @@ export default function useGoogleCalendar() {
         include_granted_scopes: false,
         callback: (response) => {
           if (response.error || !response.access_token) {
-            setAccessToken(null);
             setStatus("error");
             setMessage(
               "Google sign-in could not be completed. Please try again.",
@@ -233,12 +382,19 @@ export default function useGoogleCalendar() {
             return;
           }
 
+          setCanEditCalendar(
+            Boolean(
+              response.scope
+                ?.split(/\s+/)
+                .includes(CALENDAR_SCOPE),
+            ),
+          );
+          setNeedsSignIn(false);
           setAccessToken(response.access_token);
           setStatus("loading-events");
-          setMessage("Loading your next 7 days of events…");
+          setMessage("Loading your calendar…");
         },
         error_callback: (error) => {
-          setAccessToken(null);
           if (error.type === "popup_closed") {
             setStatus("popup-closed");
             setMessage(
@@ -296,88 +452,227 @@ export default function useGoogleCalendar() {
     };
   }, [clientId]);
 
-  const loadEventsForRange = useCallback(
-    async (rangeStart: Date, rangeEnd: Date) => {
-      if (!accessToken) {
+  const loadTonightEvents = useCallback(async () => {
+    if (!accessToken) {
+      return;
+    }
+
+    rangeControllerRef.current?.abort();
+    const controller = new AbortController();
+    rangeControllerRef.current = controller;
+    if (!eventsLoadedRef.current) {
+      setStatus("loading-events");
+      setMessage("Loading your calendar…");
+    }
+
+    const { rangeStart, rangeEnd } = getTonightEventRange();
+
+    try {
+      const fetchedEvents = await fetchCalendarRange(
+        accessToken,
+        rangeStart,
+        rangeEnd,
+        controller.signal,
+      );
+      if (controller.signal.aborted) {
         return;
       }
 
-      rangeControllerRef.current?.abort();
-      const controller = new AbortController();
-      rangeControllerRef.current = controller;
-      setEvents([]);
-      setStatus("loading-events");
-      setMessage("Loading calendar events…");
-
-      const planRangeStart = new Date();
-      planRangeStart.setHours(20, 0, 0, 0);
-      const planRangeEnd = new Date(planRangeStart);
-      planRangeEnd.setDate(planRangeEnd.getDate() + 1);
-      planRangeEnd.setHours(10, 0, 0, 0);
-      const rangesOverlap =
-        rangeStart < planRangeEnd && rangeEnd > planRangeStart;
-
-      try {
-        const fetchedEvents = rangesOverlap
-          ? await fetchCalendarRange(
-              accessToken,
-              rangeStart < planRangeStart ? rangeStart : planRangeStart,
-              rangeEnd > planRangeEnd ? rangeEnd : planRangeEnd,
-              controller.signal,
-            )
-          : (
-              await Promise.all([
-                fetchCalendarRange(
-                  accessToken,
-                  rangeStart,
-                  rangeEnd,
-                  controller.signal,
-                ),
-                fetchCalendarRange(
-                  accessToken,
-                  planRangeStart,
-                  planRangeEnd,
-                  controller.signal,
-                ),
-              ])
-            ).flat();
-
-        if (controller.signal.aborted) {
-          return;
-        }
-
-        const uniqueEvents = Array.from(
-          new Map(fetchedEvents.map((event) => [event.id, event])).values(),
-        ).sort((a, b) => a.sortTime - b.sortTime);
-        const visibleEvents = uniqueEvents.filter((event) =>
-          eventOverlapsRange(event, rangeStart, rangeEnd),
-        );
-        setEvents(uniqueEvents);
-        setStatus(visibleEvents.length > 0 ? "events" : "no-events");
-        setMessage(
-          visibleEvents.length > 0
-            ? ""
-            : "No events scheduled for the selected dates.",
-        );
-      } catch (error: unknown) {
-        if (controller.signal.aborted) {
-          return;
-        }
-        setEvents([]);
-        setStatus("error");
-        setMessage(
-          error instanceof TypeError
-            ? "Could not reach Google Calendar. Check your connection and try again."
-            : error instanceof SyntaxError
-              ? "Google Calendar returned an unreadable response. Please try again."
-              : error instanceof Error
-                ? error.message
-                : "Could not load calendar events. Please try again.",
-        );
+      const meetingSignature = fetchedEvents
+        .filter((event) => !event.remoteSleeper)
+        .map((event) =>
+          JSON.stringify([
+            event.id,
+            event.title,
+            event.start,
+            event.end,
+            event.allDay,
+          ]),
+        )
+        .sort()
+        .join("\n");
+      if (
+        meetingSignatureRef.current !== null &&
+        meetingSignatureRef.current !== meetingSignature
+      ) {
+        setPlanUpdatedAt(Date.now());
       }
+      meetingSignatureRef.current = meetingSignature;
+      eventsLoadedRef.current = true;
+      setEventsLoaded(true);
+      setEvents(fetchedEvents);
+      setStatus(fetchedEvents.length > 0 ? "events" : "no-events");
+      setMessage("");
+      setNeedsSignIn(false);
+    } catch (error: unknown) {
+      if (controller.signal.aborted) {
+        return;
+      }
+      if (error instanceof CalendarApiError && error.status === 401) {
+        setNeedsSignIn(true);
+      }
+      setStatus("error");
+      setMessage(
+        error instanceof TypeError
+          ? "Could not reach Google Calendar. Check your connection and try again."
+          : error instanceof SyntaxError
+            ? "Google Calendar returned an unreadable response. Please try again."
+            : error instanceof Error
+              ? error.message
+              : "Could not load calendar events. Please try again.",
+      );
+    }
+  }, [accessToken]);
+
+  useEffect(() => {
+    if (!accessToken) {
+      return;
+    }
+
+    const initialLoadId = window.setTimeout(() => {
+      void loadTonightEvents();
+    }, 0);
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void loadTonightEvents();
+      }
+    }, 10_000);
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === "visible") {
+        void loadTonightEvents();
+      }
+    };
+    document.addEventListener("visibilitychange", refreshWhenVisible);
+
+    return () => {
+      window.clearTimeout(initialLoadId);
+      window.clearInterval(intervalId);
+      document.removeEventListener("visibilitychange", refreshWhenVisible);
+      rangeControllerRef.current?.abort();
+    };
+  }, [accessToken, loadTonightEvents]);
+
+  const addSuggestionsToCalendar = useCallback(
+    async (suggestions: TonightSuggestion[]): Promise<void> => {
+      if (!accessToken) {
+        throw new Error("Sign in with Google before adding suggestions.");
+      }
+      if (!canEditCalendar) {
+        throw new Error("Please allow calendar editing before saving.");
+      }
+      if (suggestions.length === 0) {
+        throw new Error("Choose at least one suggestion to add.");
+      }
+      const nightDate = suggestions[0].nightDate;
+      if (suggestions.some((suggestion) => suggestion.nightDate !== nightDate)) {
+        throw new Error("Choose suggestions from tonight only.");
+      }
+
+      const rangeStart = localDateFromCalendarDate(nightDate);
+      rangeStart.setDate(rangeStart.getDate() - 1);
+      rangeStart.setHours(0, 0, 0, 0);
+      const rangeEnd = localDateFromCalendarDate(nightDate);
+      rangeEnd.setDate(rangeEnd.getDate() + 3);
+      rangeEnd.setHours(0, 0, 0, 0);
+      let saved = 0;
+      try {
+        const managedEvents = (
+          await fetchCalendarRange(
+            accessToken,
+            rangeStart,
+            rangeEnd,
+            new AbortController().signal,
+            true,
+          )
+        ).filter((event) => event.remoteSleeper === true);
+        const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+        for (const suggestion of suggestions) {
+          const existing = managedEvents.find((event) =>
+            isMatchingSuggestion(event, suggestion),
+          );
+          if (existing && !existing.googleId) {
+            throw new Error(
+              `The existing ${suggestion.title.toLowerCase()} event has no Google event ID, so it was not changed.`,
+            );
+          }
+
+          const body = {
+            summary: suggestion.title,
+            description: suggestion.description ?? "",
+            start: {
+              dateTime: suggestion.start.toISOString(),
+              timeZone,
+            },
+            end: {
+              dateTime: suggestion.end.toISOString(),
+              timeZone,
+            },
+            visibility: "private",
+            transparency: "opaque",
+            reminders: {
+              useDefault: false,
+              overrides: [{ method: "popup", minutes: 10 }],
+            },
+            extendedProperties: {
+              private: {
+                ...existing?.privateProperties,
+                remoteSleeper: "true",
+                suggestionType: suggestion.id,
+                nightDate: suggestion.nightDate,
+              },
+            },
+          };
+
+          if (existing?.googleId) {
+            await sendCalendarEventRequest(
+              accessToken,
+              "PATCH",
+              existing.googleId,
+              body,
+            );
+          } else {
+            await sendCalendarEventRequest(
+              accessToken,
+              "POST",
+              undefined,
+              body,
+            );
+          }
+          saved += 1;
+        }
+      } catch (error: unknown) {
+        if (error instanceof CalendarApiError && error.status === 401) {
+          setNeedsSignIn(true);
+        }
+        const detail =
+          error instanceof Error
+            ? error.message
+            : "The request failed for an unknown reason.";
+        if (saved > 0) {
+          throw new Error(
+            `Google confirmed ${saved} of ${suggestions.length} suggestions before saving the next one failed: ${detail}`,
+          );
+        }
+        throw error;
+      }
+
+      void loadTonightEvents();
     },
-    [accessToken],
+    [accessToken, canEditCalendar, loadTonightEvents],
   );
+
+  function signInAgain() {
+    if (!tokenClientRef.current) {
+      setStatus("error");
+      setMessage("Google sign-in is not ready yet. Please try again.");
+      return;
+    }
+
+    setStatus("signing-in");
+    setMessage("Waiting for Google sign-in…");
+    tokenClientRef.current.requestAccessToken({ prompt: "consent" });
+  }
 
   function signIn() {
     if (!tokenClientRef.current) {
@@ -386,7 +681,13 @@ export default function useGoogleCalendar() {
 
     rangeControllerRef.current?.abort();
     setAccessToken(null);
+    setCanEditCalendar(false);
+    setNeedsSignIn(false);
     setEvents([]);
+    eventsLoadedRef.current = false;
+    meetingSignatureRef.current = null;
+    setEventsLoaded(false);
+    setPlanUpdatedAt(null);
     setStatus("signing-in");
     setMessage("Waiting for Google sign-in…");
     tokenClientRef.current.requestAccessToken();
@@ -395,14 +696,19 @@ export default function useGoogleCalendar() {
   return {
     accessToken,
     events,
+    eventsLoaded,
     status,
     message,
+    canEditCalendar,
+    needsSignIn,
+    planUpdatedAt,
     canSignIn: Boolean(clientId) && googleReady,
     busy:
       status === "loading-script" ||
       status === "signing-in" ||
       status === "loading-events",
     signIn,
-    loadEventsForRange,
+    signInAgain,
+    addSuggestionsToCalendar,
   };
 }

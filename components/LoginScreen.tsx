@@ -153,7 +153,7 @@ export default function LoginScreen({
           </button>
 
           <p className="mt-3 max-w-sm text-xs leading-5 text-[#8997ac] sm:text-sm">
-            We only read your calendar. It stays in your browser.
+            We read your calendar and only add suggestions when you ask.
           </p>
           <StatusNotice status={status} message={message} />
         </section>

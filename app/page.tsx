@@ -11,12 +11,14 @@ export default function Home() {
     return (
       <HomeScreen
         events={calendar.events}
+        eventsLoaded={calendar.eventsLoaded}
         status={calendar.status}
         message={calendar.message}
-        eventsLoaded={
-          calendar.status === "events" || calendar.status === "no-events"
-        }
-        onRangeChange={calendar.loadEventsForRange}
+        canEditCalendar={calendar.canEditCalendar}
+        needsSignIn={calendar.needsSignIn}
+        planUpdatedAt={calendar.planUpdatedAt}
+        onSignInAgain={calendar.signInAgain}
+        onAddSuggestions={calendar.addSuggestionsToCalendar}
       />
     );
   }

@@ -176,16 +176,18 @@ export default function SleepCalendar({
   }, [eventsLoaded, isMobile, now, plan]);
 
   const calendarEvents = useMemo<EventInput[]>(() => {
-    const googleEvents = events.map((event) => ({
-      id: event.id,
-      title: event.title,
-      start: event.start,
-      end: event.end,
-      allDay: event.allDay,
-      backgroundColor: GOOGLE_EVENT_COLOR,
-      borderColor: GOOGLE_EVENT_COLOR,
-      textColor: "#ffffff",
-    }));
+    const googleEvents = events
+      .filter((event) => !event.remoteSleeper)
+      .map((event) => ({
+        id: event.id,
+        title: event.title,
+        start: event.start,
+        end: event.end,
+        allDay: event.allDay,
+        backgroundColor: GOOGLE_EVENT_COLOR,
+        borderColor: GOOGLE_EVENT_COLOR,
+        textColor: "#ffffff",
+      }));
 
     return [
       ...googleEvents,
@@ -236,7 +238,7 @@ export default function SleepCalendar({
   const hasAllDayEvents =
     visibleRange !== null &&
     events.some((event) => {
-      if (!event.allDay) {
+      if (!event.allDay || event.remoteSleeper) {
         return false;
       }
       const eventStart = localDateFromCalendarDate(event.start);

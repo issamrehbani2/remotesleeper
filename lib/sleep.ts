@@ -21,7 +21,7 @@ type TimedEvent = {
 
 function getTimedEvents(events: CalendarEvent[]): TimedEvent[] {
   return events
-    .filter((event) => !event.allDay)
+    .filter((event) => !event.allDay && !event.remoteSleeper)
     .flatMap((event) => {
       const start = new Date(event.start);
       const end = new Date(event.end);
