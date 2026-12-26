@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 const GOOGLE_SCRIPT_ID = "google-identity-services";
 const CALENDAR_SCOPE =
@@ -118,14 +118,12 @@ function toDisplayEvent(event: CalendarEventResponse): CalendarEvent {
   throw new Error("Google returned an event without a usable start or end.");
 }
 
-async function fetchNextSevenDays(
+async function fetchCalendarRange(
   accessToken: string,
+  rangeStart: Date,
+  rangeEnd: Date,
   signal: AbortSignal,
 ): Promise<CalendarEvent[]> {
-  const rangeStart = new Date();
-  const rangeEnd = new Date(rangeStart);
-  rangeEnd.setDate(rangeEnd.getDate() + 7);
-
   const events: CalendarEventResponse[] = [];
   let pageToken: string | undefined;
 
@@ -171,9 +169,25 @@ async function fetchNextSevenDays(
   return events.map(toDisplayEvent).sort((a, b) => a.sortTime - b.sortTime);
 }
 
+function eventOverlapsRange(
+  event: CalendarEvent,
+  rangeStart: Date,
+  rangeEnd: Date,
+) {
+  const eventStart = event.allDay
+    ? localDateFromCalendarDate(event.start)
+    : new Date(event.start);
+  const eventEnd = event.allDay
+    ? localDateFromCalendarDate(event.end)
+    : new Date(event.end);
+
+  return eventStart < rangeEnd && eventEnd > rangeStart;
+}
+
 export default function useGoogleCalendar() {
   const clientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
   const tokenClientRef = useRef<GoogleTokenClient | null>(null);
+  const rangeControllerRef = useRef<AbortController | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const [googleReady, setGoogleReady] = useState(false);
   const [events, setEvents] = useState<CalendarEvent[]>([]);
@@ -282,27 +296,70 @@ export default function useGoogleCalendar() {
     };
   }, [clientId]);
 
-  useEffect(() => {
-    if (!accessToken) {
-      return;
-    }
+  const loadEventsForRange = useCallback(
+    async (rangeStart: Date, rangeEnd: Date) => {
+      if (!accessToken) {
+        return;
+      }
 
-    const controller = new AbortController();
+      rangeControllerRef.current?.abort();
+      const controller = new AbortController();
+      rangeControllerRef.current = controller;
+      setEvents([]);
+      setStatus("loading-events");
+      setMessage("Loading calendar events…");
 
-    void fetchNextSevenDays(accessToken, controller.signal)
-      .then((nextEvents) => {
+      const planRangeStart = new Date();
+      planRangeStart.setHours(20, 0, 0, 0);
+      const planRangeEnd = new Date(planRangeStart);
+      planRangeEnd.setDate(planRangeEnd.getDate() + 1);
+      planRangeEnd.setHours(10, 0, 0, 0);
+      const rangesOverlap =
+        rangeStart < planRangeEnd && rangeEnd > planRangeStart;
+
+      try {
+        const fetchedEvents = rangesOverlap
+          ? await fetchCalendarRange(
+              accessToken,
+              rangeStart < planRangeStart ? rangeStart : planRangeStart,
+              rangeEnd > planRangeEnd ? rangeEnd : planRangeEnd,
+              controller.signal,
+            )
+          : (
+              await Promise.all([
+                fetchCalendarRange(
+                  accessToken,
+                  rangeStart,
+                  rangeEnd,
+                  controller.signal,
+                ),
+                fetchCalendarRange(
+                  accessToken,
+                  planRangeStart,
+                  planRangeEnd,
+                  controller.signal,
+                ),
+              ])
+            ).flat();
+
         if (controller.signal.aborted) {
           return;
         }
-        setEvents(nextEvents);
-        setStatus(nextEvents.length > 0 ? "events" : "no-events");
-        setMessage(
-          nextEvents.length > 0
-            ? ""
-            : "No events scheduled in the next 7 days.",
+
+        const uniqueEvents = Array.from(
+          new Map(fetchedEvents.map((event) => [event.id, event])).values(),
+        ).sort((a, b) => a.sortTime - b.sortTime);
+        const visibleEvents = uniqueEvents.filter((event) =>
+          eventOverlapsRange(event, rangeStart, rangeEnd),
         );
-      })
-      .catch((error: unknown) => {
+        setEvents(uniqueEvents);
+        setStatus(visibleEvents.length > 0 ? "events" : "no-events");
+        setMessage(
+          visibleEvents.length > 0
+            ? ""
+            : "No events scheduled for the selected dates.",
+        );
+      } catch (error: unknown) {
         if (controller.signal.aborted) {
           return;
         }
@@ -317,15 +374,17 @@ export default function useGoogleCalendar() {
                 ? error.message
                 : "Could not load calendar events. Please try again.",
         );
-      });
-    return () => controller.abort();
-  }, [accessToken]);
+      }
+    },
+    [accessToken],
+  );
 
   function signIn() {
     if (!tokenClientRef.current) {
       return;
     }
 
+    rangeControllerRef.current?.abort();
     setAccessToken(null);
     setEvents([]);
     setStatus("signing-in");
@@ -344,5 +403,6 @@ export default function useGoogleCalendar() {
       status === "signing-in" ||
       status === "loading-events",
     signIn,
+    loadEventsForRange,
   };
 }

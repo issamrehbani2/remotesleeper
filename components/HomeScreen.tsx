@@ -1,6 +1,6 @@
 "use client";
 
-import DaysView from "./DaysView";
+import SleepCalendar from "./SleepCalendar";
 import type {
   CalendarEvent,
   CalendarPageStatus,
@@ -10,6 +10,8 @@ type HomeScreenProps = {
   events: CalendarEvent[];
   status: CalendarPageStatus;
   message: string;
+  eventsLoaded: boolean;
+  onRangeChange: (start: Date, end: Date) => void;
 };
 
 function StatusNotice({
@@ -29,7 +31,7 @@ function StatusNotice({
           ? "text-[#e6a49b]"
           : status === "popup-closed"
             ? "text-[#d2b88e]"
-            : "text-[#aab6ca]"
+              : "text-[#6b7280]"
       }`}
     >
       {message ||
@@ -42,24 +44,30 @@ export default function HomeScreen({
   events,
   status,
   message,
+  eventsLoaded,
+  onRangeChange,
 }: HomeScreenProps) {
   return (
-    <main className="min-h-screen bg-[#080f1d] px-4 py-6 text-[#eef2fa] sm:px-8 sm:py-8">
+    <main className="min-h-screen bg-white px-4 py-6 text-[#1f2937] sm:px-8 sm:py-8">
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-6">
         <header className="flex items-end justify-between gap-4">
           <div>
-            <p className="text-xs font-medium tracking-[0.28em] text-[#a9b5ca] uppercase sm:text-sm">
+            <p className="text-xs font-medium tracking-[0.28em] text-[#6b7280] uppercase sm:text-sm">
               Remote Sleeper
             </p>
-            <h1 className="mt-2 text-2xl font-semibold tracking-tight sm:text-3xl">
-              Your week
+            <h1 className="mt-2 text-2xl font-semibold tracking-tight text-[#1f2937] sm:text-3xl">
+              Sleep calendar
             </h1>
           </div>
-          <p className="pb-1 text-sm text-[#a9b5ca]">Book. Rest.</p>
+          <p className="pb-1 text-sm text-[#6b7280]">Book. Rest.</p>
         </header>
 
         <StatusNotice status={status} message={message} />
-        <DaysView events={events} />
+        <SleepCalendar
+          events={events}
+          eventsLoaded={eventsLoaded}
+          onRangeChange={onRangeChange}
+        />
       </div>
     </main>
   );

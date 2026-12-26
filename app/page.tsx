@@ -13,6 +13,10 @@ export default function Home() {
         events={calendar.events}
         status={calendar.status}
         message={calendar.message}
+        eventsLoaded={
+          calendar.status === "events" || calendar.status === "no-events"
+        }
+        onRangeChange={calendar.loadEventsForRange}
       />
     );
   }
