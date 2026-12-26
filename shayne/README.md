@@ -8,3 +8,5 @@ Non-code work for Remote Sleeper. Nothing in this folder is part of the app.
 - `website/`: wording for the app and booking page
 - `research/`: evidence notes
 - `presentation/`: demo script and judge questions
+
+https://docs.google.com/document/d/19bGjlHtZaaQghgBUDSVW03Sl96ksYrGHhwXRpRHYAOo/edit?tab=t.0
