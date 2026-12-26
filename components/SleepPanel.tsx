@@ -64,7 +64,7 @@ type SleepPanelProps = {
 };
 
 const linkStyle =
-  "min-h-11 text-sm text-[#a9b5ca] underline underline-offset-4 hover:text-white focus-visible:outline-2 focus-visible:outline-white disabled:opacity-50";
+  "min-h-9 text-sm font-medium text-[#0b57d0] hover:underline focus-visible:outline-2 focus-visible:outline-[#0b57d0] disabled:opacity-50";
 
 export default function SleepPanel({
   advice,
@@ -88,13 +88,13 @@ export default function SleepPanel({
   return (
     <aside
       aria-label="Your sleep plan"
-      className="flex shrink-0 flex-col gap-4 bg-[#080f1d] bg-[radial-gradient(120%_40%_at_50%_0,#1b2a4a_0,transparent_100%)] px-4 py-5 text-[#eef2fa] md:w-[360px] md:overflow-y-auto"
+      className="mx-2 mb-3 flex shrink-0 flex-col gap-4 rounded-3xl bg-white p-4 md:mx-3 md:w-[320px] md:overflow-y-auto"
     >
       <header className="flex items-center justify-between">
-        <p className="font-semibold">Remote Sleeper</p>
+        <p className="text-base font-medium">Sleep plan</p>
         {sample && (
           <p className="flex items-center gap-3">
-            <span className="rounded-full border border-[#f0a94f] px-2.5 py-0.5 text-xs text-[#f0a94f]">
+            <span className="rounded-md bg-[#fef7e0] px-2 py-0.5 text-xs font-medium text-[#8a4b08]">
               Sample data
             </span>
             <button type="button" onClick={onReset} className={linkStyle}>
@@ -105,12 +105,12 @@ export default function SleepPanel({
       </header>
 
       <div aria-live="polite">
-        <h1 className="text-balance text-2xl font-semibold leading-tight">{advice.title}</h1>
-        <p className="mt-2 text-sm leading-6 text-[#a9b5ca]">{advice.detail}</p>
+        <h1 className="text-balance text-[22px] leading-7">{advice.title}</h1>
+        <p className="mt-1 text-sm leading-5 text-[#444746]">{advice.detail}</p>
       </div>
 
-      <section aria-label="Your nights">
-        <div aria-hidden="true" className="relative ml-10 h-5 text-xs text-[#a9b5ca]">
+      <section aria-label="Your nights" className="rounded-2xl bg-[#0d1830] px-3 py-2 text-[#eef2fa]">
+        <div aria-hidden="true" className="relative ml-10 h-5 text-[10px] leading-5 text-[#a9b5ca]">
           {[24, 27, 30, 33, 36].map((hour) => (
             <span key={hour} className="absolute -translate-x-1/2 whitespace-nowrap" style={{ left: `${position(hour)}%` }}>
               {clockLabel(hour * 60)}
@@ -159,14 +159,14 @@ export default function SleepPanel({
         })}
       </section>
 
-      <dl className="grid grid-cols-2 gap-3 border-y border-white/10 py-3">
-        <div className="flex flex-col-reverse">
-          <dt className="text-xs text-[#a9b5ca]">average time for sleep</dt>
-          <dd className="text-2xl font-semibold">{hoursLabel(average)} h</dd>
+      <dl className="grid grid-cols-2 gap-2">
+        <div className="flex flex-col-reverse rounded-xl bg-[#f0f4f9] px-3 py-2">
+          <dt className="text-xs text-[#444746]">average time for sleep</dt>
+          <dd className="text-2xl">{hoursLabel(average)} h</dd>
         </div>
-        <div className="flex flex-col-reverse">
-          <dt className="text-xs text-[#a9b5ca]">nights under 7 hours</dt>
-          <dd className="text-2xl font-semibold">{short}</dd>
+        <div className="flex flex-col-reverse rounded-xl bg-[#f0f4f9] px-3 py-2">
+          <dt className="text-xs text-[#444746]">nights under 7 hours</dt>
+          <dd className="text-2xl">{short}</dd>
         </div>
       </dl>
 
@@ -178,20 +178,20 @@ export default function SleepPanel({
             type="button"
             disabled={busy}
             onClick={() => onAction(action)}
-            className={`mt-2 block min-h-11 w-full rounded-full px-4 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-50 ${
+            className={`mt-2 block min-h-10 w-full rounded-full px-4 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0b57d0] disabled:opacity-50 ${
               action.primary
-                ? "bg-[#f0a94f] text-[#24190e]"
+                ? "bg-[#0b57d0] text-white hover:bg-[#0e4eb5]"
                 : action.quiet
-                  ? "text-[#a9b5ca] underline underline-offset-4"
-                  : "border border-white/25"
+                  ? "text-[#0b57d0] hover:bg-[#f0f4f9]"
+                  : "border border-[#747775] text-[#0b57d0] hover:bg-[#f0f4f9]"
             }`}
           >
             {action.do === "copy" && copied ? "Copied" : action.label}
           </button>
         ))}
-        {busy && <p role="status" className="mt-2 text-sm text-[#a9b5ca]">Saving…</p>}
+        {busy && <p role="status" className="mt-2 text-sm text-[#444746]">Saving…</p>}
         {notice && (
-          <p role="status" className="mt-2 text-sm text-[#c1cada]">
+          <p role="status" className="mt-2 text-sm text-[#444746]">
             {notice}{" "}
             {onUndo && (
               <button type="button" onClick={onUndo} disabled={busy} className={linkStyle}>
@@ -201,13 +201,13 @@ export default function SleepPanel({
           </p>
         )}
         {error && (
-          <p role="alert" className="mt-2 text-sm text-[#e6a49b]">
+          <p role="alert" className="mt-2 text-sm text-[#b3261e]">
             {error}
           </p>
         )}
       </section>
 
-      <footer className="mt-auto border-t border-white/10 pt-3 text-xs leading-5 text-[#8997ac]">
+      <footer className="mt-auto border-t border-[#dde3ea] pt-2 text-xs leading-5 text-[#5e6266]">
         {!sample && (
           <p className="flex flex-wrap gap-x-4">
             <button type="button" onClick={onEdit} disabled={busy} className={linkStyle}>

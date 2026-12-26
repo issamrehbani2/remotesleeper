@@ -195,35 +195,32 @@ export default function WeekScreen({
   }
 
   return (
-    <main className="flex min-h-[100svh] flex-col-reverse bg-[#f8fafd] md:h-[100svh] md:flex-row">
-      <div className="flex h-[80svh] min-w-0 shrink-0 flex-col gap-2 p-3 md:h-full md:flex-1 md:shrink">
-        {banner}
-        <div className="min-h-0 flex-1">
-          <SleepCalendar
-            events={events}
-            blocks={data.blocks}
-            zone={state.settings.zone}
-            now={data.now}
-            googleLink={!source.sample}
-            onRangeChange={source.range ? showRange : undefined}
-          />
-        </div>
-      </div>
-      <SleepPanel
-        advice={advice}
-        events={data.events}
+    <main>
+      <SleepCalendar
+        events={events}
+        blocks={data.blocks}
         zone={state.settings.zone}
-        sample={source.sample}
-        busy={busy}
-        notice={notice}
-        error={error}
-        copied={copied}
-        onAction={handleAction}
-        onUndo={undo.length ? handleUndo : undefined}
-        onRemove={handleRemove}
-        onEdit={onEdit}
-        onReset={onReset}
-      />
+        now={data.now}
+        googleLink={!source.sample}
+        onRangeChange={source.range ? showRange : undefined}
+        banner={banner}
+      >
+        <SleepPanel
+          advice={advice}
+          events={data.events}
+          zone={state.settings.zone}
+          sample={source.sample}
+          busy={busy}
+          notice={notice}
+          error={error}
+          copied={copied}
+          onAction={handleAction}
+          onUndo={undo.length ? handleUndo : undefined}
+          onRemove={handleRemove}
+          onEdit={onEdit}
+          onReset={onReset}
+        />
+      </SleepCalendar>
     </main>
   );
 }

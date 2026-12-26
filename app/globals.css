@@ -80,85 +80,180 @@ body {
 }
 
 .sleep-calendar .fc {
-  --fc-border-color: #e5e7eb;
+  --fc-border-color: #dde3ea;
   --fc-page-bg-color: #ffffff;
-  --fc-neutral-bg-color: #f9fafb;
-  --fc-today-bg-color: #eff6ff;
-  --fc-now-indicator-color: #dc2626;
-  color: #1f2937;
+  --fc-neutral-bg-color: #ffffff;
+  --fc-today-bg-color: transparent;
+  --fc-now-indicator-color: #ea4335;
 }
 
-.sleep-calendar .fc-theme-standard td,
-.sleep-calendar .fc-theme-standard th {
-  border-color: #e5e7eb;
+/* No outer frame, only the lines between days and hours. */
+.sleep-calendar .fc .fc-scrollgrid,
+.sleep-calendar .fc .fc-scrollgrid td:last-child,
+.sleep-calendar .fc .fc-scrollgrid th:last-child {
+  border-right-width: 0;
 }
 
-.sleep-calendar .fc .fc-timegrid-slot {
-  height: 16px;
-  line-height: 1;
+.sleep-calendar .fc .fc-scrollgrid {
+  border-top-width: 0;
+  border-left-width: 0;
 }
 
-.sleep-calendar .fc .fc-timegrid-slot-label-cushion {
-  color: #9ca3af;
-  font-size: 0.7rem;
-  font-weight: 400;
-  line-height: 1;
-  padding: 0 2px;
+.sleep-calendar .fc .fc-scrollgrid-section > * {
+  border-left-width: 0;
+}
+
+.sleep-calendar .fc .fc-scrollgrid-section-body table,
+.sleep-calendar .fc .fc-scrollgrid-section-footer table {
+  border-bottom-style: hidden;
 }
 
 .sleep-calendar .fc .fc-timegrid-divider {
+  display: none;
+}
+
+.sleep-calendar .fc .fc-col-header-cell {
+  font-weight: 400;
+}
+
+.sleep-calendar .fc .fc-col-header-cell-cushion {
+  color: #444746;
+  padding: 4px 0;
+  text-decoration: none;
+}
+
+.sleep-calendar .gc-weekday {
+  color: #444746;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+}
+
+.sleep-calendar .gc-date {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  font-size: 26px;
+  line-height: 1;
+}
+
+.sleep-calendar .gc-today {
+  background: #0b57d0;
+  color: #ffffff;
+}
+
+.sleep-calendar .fc .fc-col-header th.fc-timegrid-axis {
+  border-right-color: transparent;
+  vertical-align: bottom;
+}
+
+.sleep-calendar .fc .fc-col-header th.fc-timegrid-axis::after {
+  content: var(--zone);
+  display: block;
+  padding: 0 4px 4px;
+  color: #444746;
+  font-size: 10px;
+}
+
+.sleep-calendar .fc .fc-timegrid-slot {
+  height: 28px;
+}
+
+/* Hour labels sit on their line. */
+.sleep-calendar .fc .fc-timegrid-slot-label {
+  vertical-align: top;
+  border-top-color: transparent;
+}
+
+.sleep-calendar .fc .fc-timegrid-slot-label-cushion {
+  display: block;
+  position: relative;
+  top: -0.75em;
+  padding: 0 8px;
+  color: #444746;
+  font-size: 10px;
+}
+
+.sleep-calendar .fc .fc-timegrid-slots tr:first-child .fc-timegrid-slot-label-cushion {
+  visibility: hidden;
+}
+
+.sleep-calendar .fc .fc-event {
+  border-width: 1px;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px #ffffff;
+  cursor: pointer;
+}
+
+.sleep-calendar .fc .fc-timegrid-event .fc-event-main {
   padding: 0;
 }
 
-.sleep-calendar .fc .fc-timegrid .fc-daygrid-body-natural .fc-daygrid-day-events {
-  margin-bottom: 0;
-}
-
-.sleep-calendar .fc .sleep-calendar-short-event {
-  min-height: 11px;
-}
-
-.sleep-calendar .sleep-calendar-label {
+.sleep-calendar .gc-event {
   display: flex;
   flex-direction: column;
   height: 100%;
   overflow: hidden;
-  padding: 1px 4px;
-  font-size: 11px;
-  line-height: 1.25;
+  padding: 1px 6px;
+  font-size: 11.5px;
+  line-height: 1.15;
   white-space: nowrap;
 }
 
-.sleep-calendar .sleep-calendar-short-event .sleep-calendar-label {
+.sleep-calendar .gc-event-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+
+.sleep-calendar .gc-event-line {
   flex-direction: row;
+  align-items: center;
   gap: 4px;
   padding-block: 0;
-  font-size: 10px;
+  font-size: 11px;
+  line-height: 1;
 }
 
-.sleep-calendar .fc .fc-event {
-  border: 0;
-  border-radius: 5px;
-  box-shadow: none;
+.sleep-calendar .fc .fc-daygrid-event .gc-event {
+  width: 100%;
 }
 
-.sleep-calendar .fc .fc-timegrid-event .fc-event-main {
-  border-radius: 5px;
+.sleep-calendar .fc .fc-daygrid-day-number {
+  color: #1f1f1f;
+  font-size: 12px;
+  text-decoration: none;
 }
 
+.sleep-calendar .fc .fc-day-today .fc-daygrid-day-number {
+  min-width: 24px;
+  border-radius: 999px;
+  background: #0b57d0;
+  color: #ffffff;
+  text-align: center;
+}
+
+/* A red dot and line for the current time. */
 .sleep-calendar .fc .fc-timegrid-now-indicator-line {
-  border-color: #dc2626;
-  border-width: 2px;
+  border-width: 2px 0 0;
+}
+
+.sleep-calendar .fc .fc-timegrid-now-indicator-line::before {
+  content: "";
+  position: absolute;
+  top: -7px;
+  left: -6px;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: #ea4335;
 }
 
 .sleep-calendar .fc .fc-timegrid-now-indicator-arrow {
-  border-color: #dc2626;
-}
-
-.sleep-calendar .fc .fc-col-header-cell-cushion,
-.sleep-calendar .fc .fc-daygrid-day-number {
-  color: #374151;
-  text-decoration: none;
+  display: none;
 }
 
 .night-bar,
